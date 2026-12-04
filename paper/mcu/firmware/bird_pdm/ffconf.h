@@ -1,4 +1,4 @@
-/* Copied unchanged from the pdm_record scenario app of the Himax Seeed_Grove_Vision_AI_Module_V2 SDK (FatFs configuration; FatFs R0.15 by ChaN, BSD-style licence; see mcu/BUILD.md). */
+/* Copied from the pdm_record scenario app of the Himax Seeed_Grove_Vision_AI_Module_V2 SDK (FatFs configuration; only change: FF_FS_EXFAT 1; FatFs R0.15 by ChaN, BSD-style licence; see mcu/BUILD.md). */
 /*---------------------------------------------------------------------------/
 /  Configurations of FatFs Module
 /---------------------------------------------------------------------------*/

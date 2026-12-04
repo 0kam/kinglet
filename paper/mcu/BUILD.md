@@ -98,6 +98,7 @@ python xmodem/xmodem_send.py --port=<board serial port> --baudrate=921600 --prot
     --file=we2_image_gen_local/output_case1_sec_wlcsp/output.img \
     --model="model_zoo/bird_pdm/kinglet-xs_pub-jp-int8_vela.tflite 0xB7B000 0x00000"
 # press the board's reset button when asked; after "Firmware upgrade completed" press reset again
+# (on the Linux host used here, opening the serial port reset the board, so no button press was needed)
 ```
 
 - **[log]** The flashing log shows the image `we2_image_gen_local/output_case1_sec_wlcsp/output.img` and the model
