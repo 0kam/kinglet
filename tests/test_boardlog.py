@@ -1,0 +1,148 @@
+# Written with Claude (Anthropic) under the author's direction; see README.md (Tests and demonstration data).
+"""Offline test of kinglet.boardlog, the reader of the microcontroller's microSD log: a synthetic session
+written byte by byte (struct module) is read back, including a truncated last record and a corrupted one;
+the reader's layout is checked against the firmware header bird_sdlog.h, and, if a C compiler is present,
+against records written by C code that includes that header (struct offsets and the firmware's CRC).
+Run: python -m unittest discover tests"""
+
+import re
+import shutil
+import struct
+import subprocess
+import tempfile
+import unittest
+import zlib
+from pathlib import Path
+
+import numpy as np
+
+from kinglet import boardlog
+
+FIRMWARE_H = Path(__file__).resolve().parents[1] / "paper/mcu/firmware/bird_pdm/bird_sdlog.h"
+RATE, XFER, SCALE, ZP = 31250, 6400, 0.0027061118744313717, -128
+
+
+def header_bytes(chunk: int, start_time: bytes = b"2026-12-05T06:00:00+09:00") -> bytes:
+    return struct.pack("<4sHHHHIIfiIIII40s44s", b"KLGH", 1, 128, 1296, 1280, 7, chunk, SCALE, ZP, RATE,
+                       160000, XFER, 1, b"kinglet-xs_pub-jp-int8", start_time)
+
+
+def record_bytes(window: int, first_xfer: int, feature: np.ndarray) -> bytes:
+    body = struct.pack("<4sII", b"KLGR", window, first_xfer) + feature.astype(np.int8).tobytes()
+    return body + struct.pack("<I", zlib.crc32(body))
+
+
+class ReadBackTest(unittest.TestCase):
+    def test_session_with_two_chunks_truncation_and_corruption(self):
+        rng = np.random.default_rng(0)
+        feats = rng.integers(-128, 128, (6, 1280))
+        xfers = [12, 37, 62, 112, 137, 162]  # window 3 is missing: an overrun dropped it
+        with tempfile.TemporaryDirectory() as d:
+            s = Path(d) / "KL0007"
+            s.mkdir()
+            recs = [record_bytes(w, x, f) for w, x, f in zip([0, 1, 2, 4, 5, 6], xfers, feats)]
+            bad = bytearray(recs[1])
+            bad[100] ^= 0xFF  # a flipped byte: CRC mismatch
+            (s / "F0000.BIN").write_bytes(header_bytes(0) + recs[0] + bytes(bad) + recs[2])
+            # power cut while writing the record after window 6: 500 of its 1,296 bytes reached the card
+            (s / "F0001.BIN").write_bytes(header_bytes(1) + recs[3] + recs[4] + recs[5] + recs[5][:500])
+
+            log = boardlog.read(s)
+            keep = [0, 2, 3, 4, 5]
+            np.testing.assert_array_equal(log["window"], [0, 2, 4, 5, 6])
+            np.testing.assert_array_equal(log["first_xfer"], [xfers[i] for i in keep])
+            np.testing.assert_array_equal(log["feature"], feats[keep])
+            self.assertEqual(log["feature"].dtype, np.int8)
+            np.testing.assert_allclose(log["offset_s"], np.array([xfers[i] for i in keep]) * XFER / RATE)
+            self.assertEqual(log["skipped"], {"bad_records": 1, "truncated_bytes": 500})
+            self.assertAlmostEqual(log["scale"], SCALE, places=9)
+            self.assertEqual((log["zero_point"], log["header"]["model"]), (ZP, "kinglet-xs_pub-jp-int8"))
+            # START.TXT time 06:00 JST = 21:00 UTC the day before; window 0 starts 12 x 0.2048 s later
+            self.assertEqual(log["time"][0], np.datetime64("2026-12-04T21:00:02.458"))
+
+            # a start time given by the host overrides the card's; a naive time stays in its own clock
+            log = boardlog.read(s / "F0001.BIN", start="2026-12-05T05:00:00")
+            self.assertEqual(log["time"][0], np.datetime64("2026-12-05T05:00:22.938"))
+
+            # header-only file (power cut right after the chunk was opened) is a valid empty chunk
+            (s / "F0002.BIN").write_bytes(header_bytes(2))
+            self.assertEqual(len(boardlog.read(s)["window"]), 5)
+
+            (s / "F0003.BIN").write_bytes(header_bytes(3, b"")[:100])
+            with self.assertRaises(ValueError):
+                boardlog.read(s)
+
+
+C_TYPES = {"char": "S", "int8_t": "i1", "uint16_t": "<u2", "int32_t": "<i4", "uint32_t": "<u4", "float": "<f4"}
+
+
+def parse_firmware_header(text: str) -> tuple[dict, dict]:
+    """bird_sdlog.h -> ({struct name: numpy dtype}, {struct name: size asserted in the header})."""
+    text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+    defines = dict(re.findall(r"#define\s+(\w+)\s+(\d+)\b", text))
+    dtypes = {}
+    for body, name in re.findall(r"typedef struct\s*\{(.*?)\}\s*(\w+)\s*;", text, flags=re.S):
+        fields = []
+        for ctype, decl in re.findall(r"(\w+)\s+([^;]+);", body):
+            for item in decl.split(","):
+                m = re.fullmatch(r"\s*(\w+)\s*(?:\[\s*(\w+)\s*\])?\s*", item)
+                n = int(defines.get(m[2], m[2])) if m[2] else None
+                t = C_TYPES[ctype]
+                fields.append((m[1], f"S{n}") if t == "S" else (m[1], t, (n,)) if n else (m[1], t))
+        dtypes[name] = np.dtype(fields)
+    sizes = {k: int(v) for k, v in re.findall(r"_Static_assert\(sizeof\((\w+)\)\s*==\s*(\d+)", text)}
+    return dtypes, sizes
+
+
+@unittest.skipUnless(FIRMWARE_H.exists(), "firmware sources not in this checkout")
+class FirmwareAgreementTest(unittest.TestCase):
+    def test_reader_layout_matches_bird_sdlog_h(self):
+        dtypes, sizes = parse_firmware_header(FIRMWARE_H.read_text())
+        for c_name, ours in (("bird_log_header_t", boardlog.HEADER_DTYPE),
+                             ("bird_log_record_t", boardlog.RECORD_DTYPE)):
+            self.assertEqual(dtypes[c_name], ours, c_name)  # same names, types, offsets
+            self.assertEqual(sizes[c_name], ours.itemsize, c_name)
+        self.assertIn(f"#define BIRD_LOG_VERSION {boardlog.VERSION}\n", FIRMWARE_H.read_text())
+
+    @unittest.skipUnless(shutil.which("cc"), "no C compiler")
+    def test_records_written_by_c_code_read_back(self):
+        src = r"""
+#include <stdio.h>
+#include <string.h>
+#include "bird_sdlog.h"
+int main(int argc, char **argv) {
+    bird_log_header_t h; bird_log_record_t r;
+    memset(&h, 0, sizeof h);
+    memcpy(h.magic, "KLGH", 4); h.version = BIRD_LOG_VERSION;
+    h.header_bytes = sizeof h; h.record_bytes = sizeof r; h.feature_len = BIRD_LOG_FEATURE_LEN;
+    h.session = 3; h.feature_scale = 0.5f; h.feature_zero_point = -128;
+    h.rate_hz = 31250; h.window_samples = 160000; h.xfer_samples = 6400; h.golden_pass = 1;
+    strcpy(h.model, "m");
+    FILE *f = fopen(argv[1], "wb");
+    fwrite(&h, sizeof h, 1, f);
+    for (unsigned w = 0; w < 3; w++) {
+        memcpy(r.magic, "KLGR", 4); r.window = w; r.first_xfer = 100 + 25 * w;
+        for (int i = 0; i < BIRD_LOG_FEATURE_LEN; i++) r.feature[i] = (signed char)(i * 7 + w);
+        r.crc32 = bird_crc32(&r, offsetof(bird_log_record_t, crc32));
+        fwrite(&r, sizeof r, 1, f);
+    }
+    return fclose(f) != 0;
+}
+"""
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            (d / "w.c").write_text(src)
+            subprocess.run(["cc", "-std=c11", "-Wall", "-Werror", "-include", "stddef.h", "-I",
+                            str(FIRMWARE_H.parent), str(d / "w.c"), "-o", str(d / "w")], check=True)
+            subprocess.run([str(d / "w"), str(d / "F0000.BIN")], check=True)
+            log = boardlog.read(d / "F0000.BIN")
+        self.assertEqual(log["skipped"], {"bad_records": 0, "truncated_bytes": 0})
+        np.testing.assert_array_equal(log["window"], [0, 1, 2])
+        np.testing.assert_array_equal(log["first_xfer"], [100, 125, 150])
+        expect = ((np.arange(1280)[None] * 7 + np.arange(3)[:, None]) & 0xFF).astype(np.uint8).view(np.int8)
+        np.testing.assert_array_equal(log["feature"], expect)
+        self.assertEqual((log["scale"], log["zero_point"], log["header"]["session"]), (0.5, -128, 3))
+
+
+if __name__ == "__main__":
+    unittest.main()

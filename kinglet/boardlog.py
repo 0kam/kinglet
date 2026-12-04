@@ -1,0 +1,102 @@
+# Written with Claude (Anthropic) under the author's direction; see README.md (Tests and demonstration data).
+"""Reader for the microSD log of the Kinglet XS microcontroller firmware (paper/mcu/firmware/bird_pdm).
+
+The board stores every 5.12-s window as a fixed-size record holding the 1,280-byte int8 trunk feature;
+`read` returns the features with their window numbers and times, ready for
+`kinglet.embedding_from_feature(model, log["feature"], log["scale"], log["zero_point"])` or for the
+species scores of a head pack (softmax of dequantised feature @ W.T + b, as `Kinglet.run`).
+
+Card layout: one directory per boot, KLnnnn/, with chunks Fcccc.BIN (this format), Dcccc.CSV
+(detections) and, in the audio build, Acccc.WAV. A .BIN file is a 128-byte header followed by
+1,296-byte records. The layout below mirrors `bird_sdlog.h` (the firmware's single definition);
+tests/test_boardlog.py checks that the two agree.
+"""
+
+import zlib
+from datetime import datetime, timedelta
+from pathlib import Path
+
+import numpy as np
+
+HEADER_DTYPE = np.dtype([
+    ("magic", "S4"), ("version", "<u2"), ("header_bytes", "<u2"), ("record_bytes", "<u2"),
+    ("feature_len", "<u2"), ("session", "<u4"), ("chunk", "<u4"), ("feature_scale", "<f4"),
+    ("feature_zero_point", "<i4"), ("rate_hz", "<u4"), ("window_samples", "<u4"),
+    ("xfer_samples", "<u4"), ("golden_pass", "<u4"), ("model", "S40"), ("start_time", "S44"),
+])
+RECORD_DTYPE = np.dtype([
+    ("magic", "S4"), ("window", "<u4"), ("first_xfer", "<u4"), ("feature", "i1", (1280,)),
+    ("crc32", "<u4"),
+])
+VERSION = 1
+
+
+def read_file(path: str | Path) -> tuple[dict, np.ndarray, dict]:
+    """One .BIN file -> (header as a dict, valid records, counts of what was skipped).
+
+    A truncated last record (power cut during a write) is dropped; records whose magic or CRC do not
+    match are dropped and counted."""
+    raw = Path(path).read_bytes()
+    if len(raw) < HEADER_DTYPE.itemsize:
+        raise ValueError(f"{path}: {len(raw)} bytes, shorter than the {HEADER_DTYPE.itemsize}-byte header")
+    h = np.frombuffer(raw, HEADER_DTYPE, count=1)[0]
+    header = {k: h[k].item() for k in HEADER_DTYPE.names}
+    for k in ("magic", "model", "start_time"):
+        header[k] = header[k].decode("ascii", "replace")  # numpy strips the NUL padding
+    if header["magic"] != "KLGH" or header["version"] != VERSION:
+        raise ValueError(f"{path}: not a version-{VERSION} Kinglet board log "
+                         f"(magic {header['magic']!r}, version {header['version']})")
+    if (header["header_bytes"], header["record_bytes"]) != (HEADER_DTYPE.itemsize, RECORD_DTYPE.itemsize):
+        raise ValueError(f"{path}: layout {header['header_bytes']}/{header['record_bytes']} bytes, reader "
+                         f"expects {HEADER_DTYPE.itemsize}/{RECORD_DTYPE.itemsize}")
+    body = raw[HEADER_DTYPE.itemsize:]
+    n = len(body) // RECORD_DTYPE.itemsize
+    rec = np.frombuffer(body, RECORD_DTYPE, count=n)
+    crc_end = RECORD_DTYPE.fields["crc32"][1]
+    rows = memoryview(body)
+    ok = np.array([rec["magic"][i] == b"KLGR" and
+                   zlib.crc32(rows[i * RECORD_DTYPE.itemsize : i * RECORD_DTYPE.itemsize + crc_end])
+                   == rec["crc32"][i] for i in range(n)], bool)
+    skipped = {"bad_records": int(n - ok.sum()), "truncated_bytes": len(body) - n * RECORD_DTYPE.itemsize}
+    return header, rec[ok], skipped
+
+
+def read(path: str | Path, start: datetime | str | None = None) -> dict:
+    """A session directory (KLnnnn/, all its .BIN chunks in order) or one .BIN file -> dict with
+    "window" (n,), "first_xfer" (n,), "offset_s" (n,; window start in seconds after the board started
+    capturing), "time" (n, datetime64[ms] or None), "feature" (n, 1280) int8, "scale", "zero_point",
+    "header" (of the first file), "files" and "skipped" (summed counts, see `read_file`).
+
+    `start` is the wall-clock time of capture start (a datetime or ISO 8601 string). Without it the
+    header's start_time (the first line of START.TXT on the card) is used if it parses, else "time"
+    is None. "time" is in UTC when the start time carries a UTC offset, else in its own clock. The
+    board has no clock: "time" is only as good as that start time."""
+    p = Path(path)
+    files = sorted(p.glob("F*.BIN")) if p.is_dir() else [p]
+    if not files:
+        raise FileNotFoundError(f"no F*.BIN files in {p}")
+    parts = [read_file(f) for f in files]
+    header = parts[0][0]
+    for f, (h, _, _) in zip(files, parts):
+        for k in ("session", "feature_scale", "feature_zero_point", "rate_hz", "xfer_samples", "model"):
+            if h[k] != header[k]:
+                raise ValueError(f"{f}: {k} {h[k]!r} differs from {files[0]}: {header[k]!r}")
+    rec = np.concatenate([r for _, r, _ in parts])
+    offset = rec["first_xfer"].astype(np.float64) * header["xfer_samples"] / header["rate_hz"]
+    if start is None and header["start_time"]:
+        try:
+            start = datetime.fromisoformat(header["start_time"].strip())
+        except ValueError:
+            start = None
+    if isinstance(start, str):
+        start = datetime.fromisoformat(start)
+    time = None
+    if start is not None:
+        t0 = np.datetime64(start.replace(tzinfo=None) - (start.utcoffset() or timedelta(0)), "ms")
+        time = t0 + np.round(offset * 1000).astype("timedelta64[ms]")  # UTC
+    return {
+        "window": rec["window"].copy(), "first_xfer": rec["first_xfer"].copy(), "offset_s": offset,
+        "time": time, "feature": rec["feature"].copy(), "scale": header["feature_scale"],
+        "zero_point": header["feature_zero_point"], "header": header, "files": files,
+        "skipped": {k: sum(s[k] for _, _, s in parts) for k in parts[0][2]},
+    }
