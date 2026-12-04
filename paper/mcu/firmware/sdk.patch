@@ -34,3 +34,58 @@ index 25ca382..4597177 100644
   
  ### Options above must be added before include options.mk ###
  override EPII_ROOT := $(strip $(subst \,/,$(EPII_ROOT)))
+diff --git a/EPII_CM55M_APP_S/middleware/fatfs/port/mmc_spi/mmc_we2_spi.c b/EPII_CM55M_APP_S/middleware/fatfs/port/mmc_spi/mmc_we2_spi.c
+index b79c86e..8c04c8f 100755
+--- a/EPII_CM55M_APP_S/middleware/fatfs/port/mmc_spi/mmc_we2_spi.c
++++ b/EPII_CM55M_APP_S/middleware/fatfs/port/mmc_spi/mmc_we2_spi.c
+@@ -111,11 +111,22 @@ static void power_off(void)
+     Driver_SPI0.PowerControl(ARM_POWER_OFF);
+ }
+ 
++/* kinglet (paper/mcu/firmware/sdk.patch): bounded wait. After an SPI RX error GetDataCount() stays 0
++ * and the unbounded loops stopped the whole firmware. 40,000,000 SysTick cycles = 0.1 s at 400 MHz,
++ * about 300 times a 512-byte block at 12 MHz. After a timeout every later wait returns at once and
++ * xchg_spi reads 0xFF (as with no card), so card commands fail fast with a disk error; the flag is
++ * cleared when the card is initialised again. */
++static volatile int spi_wait_failed = 0;
++
+ static void wait_spi_completed(uint32_t data_count)
+ {
+-    while (Driver_SPI0.GetStatus().busy);
+-
+-    while (Driver_SPI0.GetDataCount() < data_count);
++    uint32_t t1, l1, t2, l2;
++    SystemGetTick(&t1, &l1);
++    while (!spi_wait_failed && (Driver_SPI0.GetStatus().busy || Driver_SPI0.GetDataCount() < data_count)) {
++        SystemGetTick(&t2, &l2);
++        if ((l2 - l1) * 0x1000000u + (t1 - t2) > 40000000u)
++            spi_wait_failed = 1;
++    }
+ }
+ 
+ /* Exchange a byte */
+@@ -123,11 +134,12 @@ static BYTE xchg_spi (
+     BYTE dat    /* Data to send */
+ )
+ {
+-    BYTE dataout = dat;
+-    BYTE datain;
++    static BYTE dataout, datain; /* kinglet: static, a transfer abandoned by a timeout may still land */
++    dataout = dat;
++    datain = 0xFF;
+     Driver_SPI0.Transfer(&dataout, &datain, 1);
+     wait_spi_completed(1);
+-    return datain;
++    return spi_wait_failed ? 0xFF : datain;
+ }
+ 
+ /* Receive multiple byte */
+@@ -486,6 +498,8 @@ DSTATUS mmc_disk_initialize (void)
+     if (Stat & STA_NODISK)
+         return Stat;    /* Is card existing in the soket? */
+ 
++    spi_wait_failed = 0; /* kinglet: see wait_spi_completed */
++
+     ret = Driver_SPI0.Initialize(NULL); //HW Control CS
+     ASSERT_HIGH(ret);
+ 
