@@ -86,15 +86,16 @@ kinglet analyze DEMO_FOLDER --species DEMO_FOLDER/regionlist_de.csv
 ```
 
 ```text
-file,start_s,end_s,label,scientific_name,japanese_name,score
-BIAL_20210420_071504_0-20s.flac,0.0,5.0,comchi1,Phylloscopus collybita,,0.624
-BIAL_20210420_071504_0-20s.flac,0.0,5.0,sonthr1,Turdus philomelos,,0.230
+file,start_s,end_s,label,scientific_name,japanese_name,score,common_name
+BIAL_20210420_071504_0-20s.flac,0.0,5.0,comchi1,Phylloscopus collybita,,0.624,Common Chiffchaff
+BIAL_20210420_071504_0-20s.flac,0.0,5.0,sonthr1,Turdus philomelos,,0.230,Song Thrush
 ```
 
 - `file`: the recording, as a path inside the folder you gave.
 - `start_s`, `end_s`: where the window starts and ends, in seconds.
 - `label`: the species code from your list (or the name, if the list has none), or a sound group such as `human_voice`.
 - `score`: a probability between 0 and 1.
+- `common_name`: the common name, in English unless you add `--names ja` (or another language).
 
 By default Kinglet keeps at most 3 species per window, each with a score of at least 0.1.
 `--top-k` and `--min-score` change this.

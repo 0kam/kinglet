@@ -51,16 +51,16 @@ Kinglet は、5 秒の区間ごとに次の行を書きます。
 | `end_s` | 区間の終わり。単位は秒（`start_s` + 5） |
 | `label` | 種リストの `ebird_code`。なければ学名。音グループの場合はグループの名前 |
 | `scientific_name` | 学名（音グループでは空） |
-| `japanese_name` | 種リストにこの列があれば、そこから取ります |
+| `japanese_name` | 種リストにこの列があれば、そこから取ります（Kinglet 自身はこの列を埋めません） |
 | `score` | 確率。種は小数第 3 位まで、音グループは第 4 位まで |
-| `common_name` | 種リストから取ります。リストにこの列があるときだけ出ます |
+| `common_name` | 一般名です。種リストにあればそれを、なければ英語か `--names` の言語の名前を入れます（[自分の種リスト](species-lists.md) の「一般名」）。音グループと、名前のないクラスでは空です |
 
 ## `birdnet`: BirdNET-Analyzer の列
 
 `Start (s)`、`End (s)`、`Scientific name`、`Common name`、`Confidence`、`File` です。
 これは BirdNET-Analyzer の CSV 出力の列名です。
 そのため、この形式向けに作られた道具でこの表を読めます。
-`Common name` には、リストの `common_name` が入ります。なければ `japanese_name`、それもなければ学名が入ります。
+`Common name` には、一般名（Kinglet の表と同じもの）が入ります。なければリストの `japanese_name`、それもなければ学名が入ります。
 `File` は、Kinglet が見つけたときの録音のパスです。
 
 Kinglet のスコアは、BirdNET の確信度（confidence）とは違います。BirdNET に合うしきい値は、Kinglet には合いません。

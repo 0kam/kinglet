@@ -16,8 +16,8 @@ A list removes these mistakes. It does not change the scores of the listed speci
 kinglet analyze recordings/ --species JP
 ```
 
-`JP` is the list of 317 bird species of Japan that comes with the release.
-It is downloaded with the model.
+`JP` is the list of 317 bird species of Japan. It comes with Kinglet.
+It holds scientific names and codes only; for Japanese names, add `--names ja` (see [Common names](#common-names)).
 
 ## Make your own list
 
@@ -39,8 +39,8 @@ Optional columns:
 | column | what it does |
 |---|---|
 | `ebird_code` | a short code, written to the `label` column (else the scientific name is used) |
-| `common_name` | the name shown in the BirdNET, Raven and Audacity outputs; also added to the Kinglet table |
-| `japanese_name` | written to the `japanese_name` column |
+| `common_name` | your own name for the species; it replaces the name Kinglet would give (see [Common names](#common-names)) |
+| `japanese_name` | written to the `japanese_name` column (Kinglet does not fill this column itself) |
 | `vocab_index` | the row of the species in the Perch 2.0 vocabulary; `-1` marks a species it lacks |
 
 **Saving from Excel.** Choose "CSV UTF-8". Other encodings stop Kinglet with a message.
@@ -72,6 +72,40 @@ Kinglet saves the list it received next to the output, as `kinglet_detections.sp
 Edit it and use it again with `--species`.
 eBird names are newer than the Perch 2.0 vocabulary, so some species may not be found.
 Kinglet lists them.
+
+## Common names
+
+Kinglet adds a common name to every species it reports:
+in the last column of the Kinglet table (`common_name`),
+and in the name field of the BirdNET, Raven and Audacity outputs.
+
+By default the names are in English. They come with Kinglet.
+Other languages come from a separate file, which Kinglet downloads the first time you ask for a language:
+
+```bash
+kinglet analyze recordings/ --species JP --names ja      # Japanese
+kinglet analyze recordings/ --names de --names-file kinglet-names-v1.csv.gz   # a copy you already have
+```
+
+The file is kept in the same folder as the models (`kinglet download` does not fetch it).
+Where the file has no name in your language for a species, Kinglet gives the English name.
+If the file cannot be downloaded, Kinglet says so in one line and uses English names.
+
+A `common_name` column in your species list always wins: Kinglet uses your names, and fills in only empty cells.
+
+Some classes have no common name, for example many insects and frogs. Their `common_name` is empty,
+and the other formats show the scientific name instead.
+
+**Where the names come from.**
+
+- English: bird names from the [IOC World Bird List](https://www.worldbirdnames.org) v15.2
+  (Gill, Donsker & Rasmussen, CC BY 3.0); other animals from [Wikidata](https://www.wikidata.org) (CC0);
+  sound classes from their FSD50K names. The English table is part of Kinglet (Apache-2.0); the credits are in
+  the `NOTICE` file.
+- Other languages: adapted from *BirdNET+ Taxonomy v0.5-Nov2026, https://birdnet.cornell.edu/taxonomy,
+  CC BY-SA 4.0*. This file is not part of Kinglet and not under Kinglet's licence: it has its own licence,
+  CC BY-SA 4.0, written at the top of the file. If you pass the file on, or a changed copy of it,
+  keep that licence and the credit line.
 
 ## Lists for microcontrollers
 

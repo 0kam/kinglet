@@ -86,7 +86,8 @@ calibration features). Shared:
 v0.2 single-file models (logits in the graph) are not supported by the v0.3 package and later.
 
 Since v0.5 the package downloads what it needs from the GitHub release on first use (the `.power.onnx`
-trunk, the `.headpack.npz` and the JP list, checked by SHA-256) and folds the exact head in memory:
+trunk and the `.headpack.npz`, checked by SHA-256) and folds the exact head in memory. The JP list now ships
+inside the package, with scientific names, codes and vocabulary indices only (no Japanese names):
 
 ```
 kinglet analyze recordings/ --model s --species JP      # or --species my_list.csv; no list: every class

@@ -11,3 +11,18 @@ Creative Commons licenses), the Macaulay Library at the Cornell Lab of Ornitholo
 (https://www.macaulaylibrary.org), and the BirdSet dataset
 (https://huggingface.co/datasets/DBD-research-group/BirdSet). The audio itself is NOT redistributed with
 this project; see MODEL_CARD.md for details.
+
+Common names (kinglet/names_en.csv.gz, English; built by names/build_names.py):
+- IOC World Bird List v15.2 by Frank Gill, David Donsker & Pamela Rasmussen (Eds)
+  (https://www.worldbirdnames.org, doi:10.14344/IOC.ML.15.2), licensed under the Creative Commons
+  Attribution 3.0 Unported License (https://creativecommons.org/licenses/by/3.0/). English names of bird
+  species, taken unchanged; older scientific names were matched to IOC species with the
+  "IOC 15.2 vs other lists" cross-reference of the same release.
+- Wikidata (https://www.wikidata.org), English labels, CC0 1.0 (no attribution required; credited here).
+  Snapshot of a query made on 2026-12-04 (names/build_names.py).
+- Sound classes: the FSD50K class names of the Perch 2.0 vocabulary, with spaces for underscores.
+
+Common names in other languages are NOT part of this package and not under its licence. They come in a
+separate file (kinglet-names-v1.csv.gz), downloaded only when a language is asked for, adapted from
+BirdNET+ Taxonomy v0.5-Nov2026, https://birdnet.cornell.edu/taxonomy, CC BY-SA 4.0
+(https://creativecommons.org/licenses/by-sa/4.0/); that file carries its own licence note.

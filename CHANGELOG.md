@@ -20,6 +20,13 @@ New:
 - `kinglet export-perch` / `kinglet.perch.export_perch`: the model in the input/output layout of the community
   Perch 2.0 ONNX, tested with Perch-Hoplite 1.0.2.
 - `kinglet --version`; documentation in English and Japanese (`docs/`); tests on Linux, Windows and macOS.
+- **Common names.** Every species row gets a common name: English by default, from a table that ships with
+  the package (IOC World Bird List v15.2, CC BY 3.0; Wikidata, CC0; FSD50K class names; credits in `NOTICE`).
+  `--names LANG` (`kinglet.load(..., names="ja")`) picks another language from a separate multilingual file
+  adapted from BirdNET+ Taxonomy v0.5-Nov2026 (CC BY-SA 4.0, not under the package's licence), downloaded on
+  first use and checked by SHA-256 (`--names-file` for a local copy); without it Kinglet falls back to English
+  with a one-line warning. `kinglet.common_names`. The tables are built by `names/build_names.py` from pinned
+  public files.
 
 Fixed:
 
@@ -63,6 +70,16 @@ Detections and scores are the same as in v0.4.0 for the same model, list and opt
 - **Inputs.** macOS `._*` files are no longer read as recordings, and a file given twice is analysed once.
 - **Messages.** The summary line counts all detections; warnings are one line; build-pack's eBird message names
   "an eBird region".
+- **`common_name` column.** The Kinglet table always ends with a `common_name` column (v0.4: only when the
+  species list had one), filled with English names unless `--names` gives another language; a `common_name` in
+  the species list still wins. The `Common name` of the BirdNET, Raven and Audacity outputs is now that name
+  where v0.4 showed the scientific name.
+- **Japanese names.** Kinglet no longer ships the Japanese names of the Check-list of Japanese Birds. `JP` is now
+  a list inside the package with scientific names and codes only, so the `japanese_name` column stays empty
+  with `--species JP`; use `--names ja` for Japanese common names (in `common_name`). The v0.4.0 release
+  assets are unchanged: `kinglet-v0.4.0.species-jp.csv` and the prebuilt `.pack-jp.npz` packs still hold those
+  names, so `--pack kinglet-s-v0.4.0.pack-jp.npz` still fills `japanese_name`. `kinglet download` no longer
+  fetches the species-jp file.
 
 ## 0.4.0 (2026-11-17)
 

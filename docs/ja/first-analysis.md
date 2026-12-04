@@ -86,15 +86,16 @@ kinglet analyze DEMO_FOLDER --species DEMO_FOLDER/regionlist_de.csv
 ```
 
 ```text
-file,start_s,end_s,label,scientific_name,japanese_name,score
-BIAL_20210420_071504_0-20s.flac,0.0,5.0,comchi1,Phylloscopus collybita,,0.624
-BIAL_20210420_071504_0-20s.flac,0.0,5.0,sonthr1,Turdus philomelos,,0.230
+file,start_s,end_s,label,scientific_name,japanese_name,score,common_name
+BIAL_20210420_071504_0-20s.flac,0.0,5.0,comchi1,Phylloscopus collybita,,0.624,Common Chiffchaff
+BIAL_20210420_071504_0-20s.flac,0.0,5.0,sonthr1,Turdus philomelos,,0.230,Song Thrush
 ```
 
 - `file`: 録音です。指定したフォルダの中でのパスで示します。
 - `start_s`, `end_s`: 区間の始まりと終わりです。単位は秒です。
 - `label`: リストにある種のコード（リストにコードがなければ名前）です。または `human_voice` のような音グループです。
 - `score`: 0 から 1 の間の確率です。
+- `common_name`: 一般名です。既定では英語で、`--names ja` を加えると和名になります。
 
 既定では、Kinglet は 1 つの区間につき最大 3 種を残します。どれもスコアが 0.1 以上のものです。
 これは `--top-k` と `--min-score` で変えられます。

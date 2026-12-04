@@ -52,16 +52,16 @@ This includes frogs, insects and mammals, and some sounds such as musical instru
 | `end_s` | end of the window, in seconds (`start_s` + 5) |
 | `label` | the `ebird_code` from the species list, else the scientific name; or the name of a sound group |
 | `scientific_name` | scientific name (empty for a sound group) |
-| `japanese_name` | from the species list, if it has this column |
+| `japanese_name` | from the species list, if it has this column (Kinglet does not fill it itself) |
 | `score` | probability, 3 decimals for species and 4 for sound groups |
-| `common_name` | from the species list; only present when the list has this column |
+| `common_name` | the common name: from the species list if it has one, else in English or in the `--names` language ([Common names](species-lists.md#common-names)); empty for a sound group or a class without a name |
 
 ## `birdnet`: BirdNET-Analyzer columns
 
 `Start (s)`, `End (s)`, `Scientific name`, `Common name`, `Confidence`, `File`.
 These are the column names of BirdNET-Analyzer's CSV output,
 so tools written for that format can read the table.
-`Common name` is the list's `common_name`, else its `japanese_name`, else the scientific name.
+`Common name` is the common name (as in the Kinglet table), else the list's `japanese_name`, else the scientific name.
 `File` is the path of the recording as Kinglet found it.
 
 Kinglet scores are not BirdNET confidences. A threshold that suits BirdNET does not suit Kinglet.

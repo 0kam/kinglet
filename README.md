@@ -41,9 +41,9 @@ kinglet analyze DEMO_FOLDER
 The result is a table, `kinglet_detections.csv`, with one row per species and 5-second window:
 
 ```text
-file,start_s,end_s,label,scientific_name,japanese_name,score
-BIAL_20210420_071504_0-20s.flac,0.0,5.0,Phylloscopus collybita,Phylloscopus collybita,,0.624
-BIAL_20210420_071504_0-20s.flac,0.0,5.0,Turdus philomelos,Turdus philomelos,,0.230
+file,start_s,end_s,label,scientific_name,japanese_name,score,common_name
+BIAL_20210420_071504_0-20s.flac,0.0,5.0,Phylloscopus collybita,Phylloscopus collybita,,0.624,Common Chiffchaff
+BIAL_20210420_071504_0-20s.flac,0.0,5.0,Turdus philomelos,Turdus philomelos,,0.230,Song Thrush
 ```
 
 Without `--species`, Kinglet reports every class it knows (14,795, worldwide),
@@ -52,6 +52,7 @@ so birds from other continents can appear by mistake. Give a list of the species
 ```bash
 kinglet analyze recordings/ --species JP               # the 317 bird species of Japan
 kinglet analyze recordings/ --species my_species.csv   # your own list: a scientific_name column is enough
+kinglet analyze recordings/ --species JP --names ja    # common names in Japanese (default: English)
 ```
 
 From Python:

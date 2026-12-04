@@ -15,8 +15,8 @@ Kinglet は、世界中の 14,795 のクラスを知っています。
 kinglet analyze recordings/ --species JP
 ```
 
-`JP` は、リリースに付いている日本の鳥 317 種のリストです。
-モデルと一緒にダウンロードされます。
+`JP` は、日本の鳥 317 種のリストです。Kinglet に付いています。
+中身は学名とコードだけです。和名がほしいときは `--names ja` を加えてください（下の「一般名」）。
 
 ## 自分のリストを作る
 
@@ -38,8 +38,8 @@ kinglet analyze recordings/ --species my_species.csv
 | 列 | 働き |
 |---|---|
 | `ebird_code` | 短いコードです。`label` の列に書かれます（ない場合は学名を使います） |
-| `common_name` | BirdNET、Raven、Audacity の出力に示される名前です。Kinglet の表にも加わります |
-| `japanese_name` | `japanese_name` の列に書かれます |
+| `common_name` | その種に付ける自分の名前です。Kinglet が付ける名前の代わりに使われます（下の「一般名」） |
+| `japanese_name` | `japanese_name` の列に書かれます（Kinglet 自身はこの列を埋めません） |
 | `vocab_index` | Perch 2.0 の語彙の中での、その種の行です。`-1` は語彙にない種を表します |
 
 **Excel から保存するとき。** 「CSV UTF-8」を選んでください。他の文字コードでは、Kinglet はメッセージを出して止まります。
@@ -71,6 +71,39 @@ Kinglet は、受け取ったリストを出力の隣に `kinglet_detections.spe
 それを編集して、`--species` でもう一度使えます。
 eBird の名前は Perch 2.0 の語彙より新しいので、見つからない種があるかもしれません。
 Kinglet はそれらを一覧で示します。
+
+## 一般名
+
+Kinglet は、出力するすべての種に一般名を付けます。
+Kinglet の表では最後の列（`common_name`）に、
+BirdNET、Raven、Audacity の出力では名前の欄に入ります。
+
+一般名は、既定では英語です。英語の名前は Kinglet に付いています。
+他の言語の名前は別のファイルにあります。言語を指定したとき、Kinglet が初回にダウンロードします。
+
+```bash
+kinglet analyze recordings/ --species JP --names ja      # 和名
+kinglet analyze recordings/ --names de --names-file kinglet-names-v1.csv.gz   # 手元にあるファイルを使う
+```
+
+このファイルは、モデルと同じフォルダーに保存されます（`kinglet download` ではダウンロードしません）。
+ファイルにその言語の名前がない種には、英語の名前を付けます。
+ファイルをダウンロードできないときは、Kinglet はそのことを 1 行で伝え、英語の名前を使います。
+
+種リストに `common_name` の列があれば、常にそちらが優先されます。Kinglet は空の欄だけを埋めます。
+
+一般名のないクラスもあります。たとえば多くの昆虫やカエルです。その `common_name` は空になり、
+他の形式では代わりに学名を示します。
+
+**名前の出典。**
+
+- 英語: 鳥は [IOC World Bird List](https://www.worldbirdnames.org) v15.2
+  （Gill, Donsker & Rasmussen, CC BY 3.0）、鳥以外の動物は [Wikidata](https://www.wikidata.org)（CC0）、
+  音のクラスは FSD50K の名前です。英語の表は Kinglet の一部（Apache-2.0）で、クレジットは `NOTICE` ファイルにあります。
+- 他の言語: *BirdNET+ Taxonomy v0.5-Nov2026, https://birdnet.cornell.edu/taxonomy, CC BY-SA 4.0* を改変したものです。
+  このファイルは Kinglet の一部ではなく、Kinglet のライセンスの対象でもありません。
+  ファイルの先頭に書かれた独自のライセンス（CC BY-SA 4.0）に従います。
+  このファイルやその改変版を人に渡すときは、そのライセンスとクレジットの行を残してください。
 
 ## マイコン用のリスト
 

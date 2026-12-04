@@ -15,13 +15,16 @@ for d in result.detections:
     print(d["start_s"], d["scientific_name"], round(d["score"], 3))
 ```
 
-`kinglet.load(model="s", species=None, threads=4)`
+`kinglet.load(model="s", species=None, threads=4, names="en", names_file=None)`
 
 - `model`: `"s"`, `"xs"` or `"b"`.
 - `species`: `None` for every class, `"JP"` for the 317 species of Japan,
   the path of a species CSV (see [Your own species list](species-lists.md)),
   or a list of dicts with the same keys as the CSV columns.
 - `threads`: CPU threads for the model.
+- `names`: the language of the common names, `"en"` (comes with Kinglet) or, for example, `"ja"`;
+  `names_file`: the path of the multilingual names file, if you have it
+  (see [Common names](species-lists.md#common-names)). A `common_name` in the species list is kept.
 
 `model.analyze(path, hop_s=5.0, top_k=3, min_score=0.1)` reads one audio file with ffmpeg,
 a block of windows at a time. It raises `RuntimeError` if ffmpeg cannot read the file.
@@ -60,9 +63,10 @@ embeddings, scores, groups = m.run(wins)                   # (n, 1536), (n, spec
 | `kinglet.decode(path)` | any audio file → mono float32 samples at 32 kHz (needs ffmpeg) |
 | `kinglet.windows(audio, hop_s=5.0)` | samples → (start times, windows of 160,000 samples) |
 | `kinglet.stream(path, hop_s=5.0)` | like `windows(decode(path))`, but yields blocks of at most 128 windows |
-| `Kinglet(model_path, pack_path)` | a model file plus a pack (a `.npz` file, or the fields from `kinglet.pack.fold`) |
+| `Kinglet(model_path, pack_path)` | a model file plus a pack (a `.npz` file, or the fields from `kinglet.pack.fold`); also takes `names` and `names_file` |
 | `Kinglet.run(wins)` | windows → embeddings, species scores, group scores |
 | `Kinglet.classes` | one `(code, scientific_name, japanese_name)` per species; `Kinglet.common_names` |
+| `kinglet.common_names(lang="en", path=None)` | the common names: `{vocabulary index: name}`, `{scientific name: name}` |
 | `kinglet.fetch(name)` | the local path of a released file, downloaded on first use |
 | `kinglet.cache_dir()` | where downloads are kept (`KINGLET_CACHE` changes it) |
 | `kinglet.DownloadError` | raised when a download fails; its message says what to do |
