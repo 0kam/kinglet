@@ -37,5 +37,7 @@ jobs:
           python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
       # end to end: downloads Kinglet-S and the three demonstration recordings, compares with the expected detections
       - run: kinglet demo
-      # the model is now in the cache, so tests/test_demo.py and the released-model export test run too
+      # fetches the waveform model, so the released-model export test (tests/test_perch.py) runs too
+      - run: kinglet export-perch --model s --out kinglet-s-perch.onnx
+      # Kinglet-S is now in the cache, so tests/test_demo.py and the released-model export test run
       - run: python -m unittest discover tests -v

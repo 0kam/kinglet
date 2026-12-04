@@ -13,15 +13,21 @@ kinglet analyze recordings/ --format kinglet,birdnet,raven,audacity --out result
 | `raven` | 録音ごとに 1 ファイル: `<recording>.selection.table.txt` | 種 |
 | `audacity` | 録音ごとに 1 ファイル: `<recording>.labels.txt` | 種 |
 
-**ファイルの置き場所。** `--out` には `.csv` ファイルかフォルダを指定します。
+**ファイルの置き場所。** `--out` にはファイルかフォルダを指定します。
 
-- `.csv` ファイルには、表を 1 つだけ入れます。`--format kinglet`（既定）か `--format birdnet` です。
+- 拡張子のある名前（`det.csv`、`det.tsv`）はファイルです。Kinglet v0.4 と同じです。
+  ファイルには、表を 1 つだけ入れます。`--format kinglet`（既定）か `--format birdnet` です。
+  拡張子にかかわらず、表はいつもカンマ区切りです。
   `--out` がないと、Kinglet の表は `kinglet_detections.csv` に書かれます。
-- フォルダには、どの形式でも入れられます。`--out` がないと、他の形式は `kinglet_results/` に書かれます。
+- 拡張子のない名前（`results`）や、すでにあるフォルダは、フォルダです。
+  フォルダには、どの形式でも入れられます。`--out` がないと、他の形式は `kinglet_results/` に書かれます。
   録音ごとのファイルは、入力のフォルダ構成を保ちます。
   たとえば `results/recorder1/20240501_050000.wav.selection.table.txt` です。
 
 どのファイルも UTF-8 のテキストです。
+
+**同じフォルダにもう一度書くとき。** Kinglet は、読めた録音のファイルを上書きします。
+何も削除しません。今回読めなかった録音では、前回のファイルが残ります。最後のまとめに、その名前が出ます。
 
 ## どの行が書かれるか
 
@@ -65,6 +71,7 @@ Kinglet のスコアは、BirdNET の確信度（confidence）とは違います
 `Selection`、`View`、`Channel`、`Begin Time (s)`、`End Time (s)`、`Low Freq (Hz)`、`High Freq (Hz)`、
 `Species Code`、`Scientific Name`、`Common Name`、`Confidence`。
 それぞれの検出は、区間全体と、周波数の全範囲（0–16,000 Hz）を覆います。
+16,000 Hz は、モデルが聞ける最も高い周波数です。モデルは 32 kHz の音声で動くためです。
 
 ## `audacity`: Audacity のラベル
 

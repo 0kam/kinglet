@@ -33,16 +33,36 @@ Fixed:
   names only; a missing column or another encoding stops with a clear message; species pinned to
   `vocab_index` -1 are reported as unmatched. Tables are written as UTF-8 on every OS.
 
-Changed (noticeable for v0.4 users):
+Also fixed: concurrent downloads of the same file no longer collide; failed downloads give a one-line
+message; a hop under one sample is refused (it looped for ever); `kinglet export-perch` checks for onnx before
+downloading; console output cannot stop a run over a character it cannot show.
 
-- The `file` column holds the path relative to the folder given on the command line
+### Changes a v0.4.0 user will notice
+
+Detections and scores are the same as in v0.4.0 for the same model, list and options. What changes:
+
+- **Output encoding.** Tables are UTF-8 on every OS, without a byte-order mark. v0.4 used the system's
+  encoding, so on Japanese Windows it wrote cp932 (Shift-JIS); Excel may now show names garbled when the file is
+  double-clicked (see the docs, "Common problems").
+- **Species-list encoding.** Lists are read as UTF-8 (with or without the byte-order mark). A Shift-JIS list,
+  which v0.4 read on Japanese Windows, now stops with a message to save it as "CSV UTF-8".
+- **`file` column.** It holds the path relative to the folder given on the command line
   (`recorder1/rec.wav`), not the bare file name. For a flat folder nothing changes.
-- Embedding files are named after the whole file name and keep the input folders:
+- **Embedding file names.** Named after the whole file name, in the input's folders:
   `emb/recorder1/rec.wav.npz` (v0.4: `emb/rec.npz`).
-- `--model` defaults to `s` (a downloaded model) and `--pack` is optional; `--model FILE --pack FILE` works
-  as before.
-- `kinglet analyze` exits with status 1 if any file was skipped.
-- The summary line counts all detections; build-pack's eBird message names "an eBird region".
+- **Exit status.** `kinglet analyze` exits with status 1 when any file was skipped (v0.4 stopped at the first
+  unreadable file).
+- **Default model.** `--model` defaults to `s`, downloaded on first use; `--pack` is optional, and without
+  `--species` every class is reported. `--model FILE --pack FILE` works as before.
+- **`--out` without an extension.** A name with an extension (`det.csv`, `det.tsv`) is a file, as before. A name
+  without one (`det`), or an existing folder, is now a folder holding `detections.csv` (v0.4 wrote a file named
+  `det`).
+- **Species lists.** A species listed twice is kept once (v0.4 reported it twice, using two of the top-k places);
+  spaces around names are ignored (v0.4 found no match); `vocab_index` -1, an empty list or an out-of-range
+  index now give a warning or a message.
+- **Inputs.** macOS `._*` files are no longer read as recordings, and a file given twice is analysed once.
+- **Messages.** The summary line counts all detections; warnings are one line; build-pack's eBird message names
+  "an eBird region".
 
 ## 0.4.0 (2026-11-17)
 

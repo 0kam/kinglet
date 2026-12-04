@@ -3,8 +3,10 @@
 **Find bird species and other sounds in field recordings, on an ordinary laptop.**
 
 Kinglet listens to your recordings in 5-second pieces.
-For each piece it scores bird species, sounds such as human voice or traffic, and gives an embedding for search.
+For each piece it scores bird species and sounds such as human voice or traffic.
+It also gives an embedding, a list of numbers that describes the sound, to search for similar sounds.
 It needs no graphics card: months of recordings take hours.
+The models learned from Perch 2.0, a large bird-sound model from Google.
 
 Documentation: English and Japanese (日本語), in [`docs/`](https://github.com/0kam/kinglet/tree/main/docs) (to be published on Read the Docs).
 
@@ -30,22 +32,27 @@ BIAL_20210420_071504_0-20s.flac        5.0  10.0  Turdus philomelos          0.9
 OK: all 19 detections match the expected ones (scores within 0.01).
 ```
 
-Then analyse your own folder of recordings:
+Then analyse a folder of recordings. The demo prints the folder of its recordings; on that folder:
 
 ```bash
-kinglet analyze recordings/ --species JP               # the 317 bird species of Japan
-kinglet analyze recordings/ --species my_species.csv   # your own list: a scientific_name column is enough
+kinglet analyze DEMO_FOLDER
 ```
 
 The result is a table, `kinglet_detections.csv`, with one row per species and 5-second window:
 
 ```text
 file,start_s,end_s,label,scientific_name,japanese_name,score
-BIAL_20210420_071504_0-20s.flac,0.0,5.0,comchi1,Phylloscopus collybita,,0.624
+BIAL_20210420_071504_0-20s.flac,0.0,5.0,Phylloscopus collybita,Phylloscopus collybita,,0.624
+BIAL_20210420_071504_0-20s.flac,0.0,5.0,Turdus philomelos,Turdus philomelos,,0.230
 ```
 
 Without `--species`, Kinglet reports every class it knows (14,795, worldwide),
-so birds from other continents can appear by mistake. Give a list as soon as you can.
+so birds from other continents can appear by mistake. Give a list of the species of your area:
+
+```bash
+kinglet analyze recordings/ --species JP               # the 317 bird species of Japan
+kinglet analyze recordings/ --species my_species.csv   # your own list: a scientific_name column is enough
+```
 
 From Python:
 
@@ -73,7 +80,7 @@ See [Checking detections and thresholds](https://github.com/0kam/kinglet/blob/ma
 
 | model | speed on a 2018 laptop* | WABAD cmAP** | BirdSet cmAP vs Perch 2.0*** |
 |---|---|---|---|
-| `--model b` | 158x realtime | 0.283 (97%) | 89–103% |
+| `--model b` | 158x realtime | 0.283 (97%) | 90–103% |
 | `--model s` (default) | 307x realtime | 0.269 (93%) | 86–97% |
 | `--model xs` | 565x realtime | 0.259 (89%) | 82–96% |
 | *Perch 2.0 (teacher)* | 10.7x realtime | 0.291 | |
@@ -90,7 +97,8 @@ ran 8–15x, 17–29x and 21–53x faster than Perch 2.0; per-machine values are
 1,189 species, 72 sites on six continents), in parentheses relative to Perch 2.0.
 
 \*\*\* Range over the seven [BirdSet](https://huggingface.co/datasets/DBD-research-group/BirdSet) test sets
-(POW, HSN, NES, PER, SNE, SSW, UHH). None of the benchmark recordings were used in training.
+(POW, HSN, NES, PER, SNE, SSW, UHH), from the per-set values in [MODEL_CARD.md](https://github.com/0kam/kinglet/blob/main/MODEL_CARD.md),
+rounded to the nearest percent. None of the benchmark recordings were used in training.
 
 ## What else it does
 
@@ -124,6 +132,7 @@ ran 8–15x, 17–29x and 21–53x faster than Perch 2.0; per-machine values are
 ```bash
 pip install -e ".[mcu]"          # onnx builds the toy models of the tests
 kinglet demo                     # end-to-end check; also puts the model in the cache for tests/test_demo.py
+kinglet export-perch --model s --out kinglet-s-perch.onnx   # fetches the waveform model for tests/test_perch.py
 python -m unittest discover tests -v
 ```
 
@@ -134,8 +143,9 @@ skipped files and folder-relative names (`test_analyze.py`); the model cache, th
 pack against Eq. (S3) of the paper's Supporting Information and against the exact pack when its "other" row is
 exact (`test_region.py`); the embedding recovered from a stored feature (`test_restore.py`); the Perch-layout
 export against Kinglet itself (`test_perch.py`); and the scoring functions of `paper/` (`test_paper_scoring.py`,
-skipped unless `pandas scikit-learn scipy torch` are installed). With the model in the cache, `test_demo.py`
-and `test_perch.py` also run the released Kinglet-S on the demonstration recordings.
+skipped unless `pandas scikit-learn scipy torch` are installed). With Kinglet-S in the cache, `test_demo.py`
+runs it on the demonstration recordings; after `kinglet export-perch --model s --out x.onnx` (which also fetches the
+waveform model), `test_perch.py` checks the released export too. The CI workflow does both.
 GitHub Actions runs them on Linux, Windows and macOS (`.github/workflows/tests.yml`).
 
 **Demonstration data.** `demo/audio/` holds three 20-s excerpts of WABAD soundscapes from Germany and Poland

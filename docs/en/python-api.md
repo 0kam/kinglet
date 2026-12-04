@@ -65,6 +65,7 @@ embeddings, scores, groups = m.run(wins)                   # (n, 1536), (n, spec
 | `Kinglet.classes` | one `(code, scientific_name, japanese_name)` per species; `Kinglet.common_names` |
 | `kinglet.fetch(name)` | the local path of a released file, downloaded on first use |
 | `kinglet.cache_dir()` | where downloads are kept (`KINGLET_CACHE` changes it) |
+| `kinglet.DownloadError` | raised when a download fails; its message says what to do |
 | `kinglet.pack.read_species_csv(path)` | read a species list |
 | `kinglet.pack.fold(headpack, species)` | the model output for a species list, in memory |
 | `kinglet.pack.build_pack(headpack, species, out)` | the same, written to a file |

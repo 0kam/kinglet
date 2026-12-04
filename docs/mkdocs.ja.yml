@@ -1,6 +1,7 @@
 site_name: Kinglet
 site_description: 録音から鳥の種や他の音を、普通のノートパソコンで見つけます。
 repo_url: https://github.com/0kam/kinglet
+edit_uri: ""  # no edit link until the docs are on the default branch
 docs_dir: ja
 theme:
   name: readthedocs

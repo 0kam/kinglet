@@ -65,6 +65,7 @@ embeddings, scores, groups = m.run(wins)                   # (n, 1536), (n, spec
 | `Kinglet.classes` | 種ごとに 1 つの `(code, scientific_name, japanese_name)`。`Kinglet.common_names` もあります |
 | `kinglet.fetch(name)` | リリースされたファイルの、手元でのパス。初回にダウンロードします |
 | `kinglet.cache_dir()` | ダウンロードしたファイルの置き場所（`KINGLET_CACHE` で変えられます） |
+| `kinglet.DownloadError` | ダウンロードに失敗したときに出ます。メッセージに、どうすればよいかが書かれます |
 | `kinglet.pack.read_species_csv(path)` | 種リストを読みます |
 | `kinglet.pack.fold(headpack, species)` | 種リストに合わせたモデルの出力を、メモリ上に作ります |
 | `kinglet.pack.build_pack(headpack, species, out)` | 同じものを、ファイルに書き出します |

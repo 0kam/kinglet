@@ -79,10 +79,16 @@ kinglet analyze recordings/ --species my_species.csv  # 自分のリスト
 ## 5. 結果を読む
 
 1 行は、5 秒の区間 1 つの中の、1 つの種または 1 つの音グループです。
+たとえば、デモの録音を、デモのドイツの種リストで解析すると次のようになります（どちらもデモが表示するフォルダにあります）。
+
+```bash
+kinglet analyze DEMO_FOLDER --species DEMO_FOLDER/regionlist_de.csv
+```
 
 ```text
 file,start_s,end_s,label,scientific_name,japanese_name,score
 BIAL_20210420_071504_0-20s.flac,0.0,5.0,comchi1,Phylloscopus collybita,,0.624
+BIAL_20210420_071504_0-20s.flac,0.0,5.0,sonthr1,Turdus philomelos,,0.230
 ```
 
 - `file`: 録音です。指定したフォルダの中でのパスで示します。
@@ -113,6 +119,7 @@ kinglet analyze recordings/ --embeddings emb/                        # 埋め込
   5 秒より短いファイルは、無音で埋めて 1 つの区間にします。
 - **読めないファイルは飛ばします。** Kinglet は最後にそれらを一覧で示し、他のファイルの処理を続けます。
   そのあと、コマンドはエラーの状態で終わります。スクリプトがそれに気づけるようにするためです。
+  macOS が SD カードに作るメタデータのファイル（`._*.wav`）は、録音として扱いません。
 - **長いファイルでも大丈夫です。** Kinglet はファイルを少しずつ読みます。
   ファイルが長くなっても、使うメモリは増えません。
 - **別のフォルダに同じ名前のファイルがあっても大丈夫です。** `file` の列にはフォルダも残ります。

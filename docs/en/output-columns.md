@@ -13,15 +13,22 @@ kinglet analyze recordings/ --format kinglet,birdnet,raven,audacity --out result
 | `raven` | one file per recording: `<recording>.selection.table.txt` | species |
 | `audacity` | one file per recording: `<recording>.labels.txt` | species |
 
-**Where the files go.** `--out` is either a `.csv` file or a folder.
+**Where the files go.** `--out` is either a file or a folder.
 
-- A `.csv` file holds one table: `--format kinglet` (the default) or `--format birdnet`.
+- A name with an extension (`det.csv`, `det.tsv`) is a file, as in Kinglet v0.4.
+  A file holds one table: `--format kinglet` (the default) or `--format birdnet`.
+  The table is always comma-separated, whatever the extension.
   Without `--out`, the Kinglet table goes to `kinglet_detections.csv`.
-- A folder holds any formats. Without `--out`, other formats go to `kinglet_results/`.
+- A name without an extension (`results`), or a folder that already exists, is a folder.
+  A folder holds any formats. Without `--out`, other formats go to `kinglet_results/`.
   Files for each recording keep the folders of the input:
   `results/recorder1/20240501_050000.wav.selection.table.txt`.
 
 All files are UTF-8 text.
+
+**Running again into the same folder.** Kinglet overwrites the files of every recording it reads.
+It deletes nothing. If a recording cannot be read this time, its files from the earlier run stay,
+and the summary at the end names them.
 
 ## Which rows are written
 
@@ -65,6 +72,7 @@ One tab-separated file per recording, with the columns
 `Selection`, `View`, `Channel`, `Begin Time (s)`, `End Time (s)`, `Low Freq (Hz)`, `High Freq (Hz)`,
 `Species Code`, `Scientific Name`, `Common Name`, `Confidence`.
 Each detection covers the whole window and the whole frequency range (0–16,000 Hz).
+16,000 Hz is the highest frequency the model hears: it works on audio at 32 kHz.
 
 ## `audacity`: Audacity labels
 

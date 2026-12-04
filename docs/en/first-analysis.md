@@ -78,11 +78,17 @@ kinglet analyze recordings/ --species my_species.csv  # your own list
 
 ## 5. Read the result
 
-Each row is one species, or one sound group, in one 5-second window:
+Each row is one species, or one sound group, in one 5-second window.
+For example, the demo recordings with the demo's German species list (both are in the folder the demo prints):
+
+```bash
+kinglet analyze DEMO_FOLDER --species DEMO_FOLDER/regionlist_de.csv
+```
 
 ```text
 file,start_s,end_s,label,scientific_name,japanese_name,score
 BIAL_20210420_071504_0-20s.flac,0.0,5.0,comchi1,Phylloscopus collybita,,0.624
+BIAL_20210420_071504_0-20s.flac,0.0,5.0,sonthr1,Turdus philomelos,,0.230
 ```
 
 - `file`: the recording, as a path inside the folder you gave.
@@ -113,6 +119,7 @@ kinglet analyze recordings/ --embeddings emb/                        # also save
   A file shorter than 5 seconds is padded with silence to one window.
 - **Unreadable files are skipped.** Kinglet lists them at the end and continues with the others.
   The command then ends with an error status, so scripts notice.
+  macOS metadata files (`._*.wav` on SD cards) are not treated as recordings.
 - **Long files are fine.** Kinglet reads a file in pieces.
   Memory use does not grow with the length of the file.
 - **Same names in different folders are fine.** The `file` column keeps the folder,

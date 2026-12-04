@@ -45,6 +45,8 @@ Optional columns:
 
 **Saving from Excel.** Choose "CSV UTF-8". Other encodings stop Kinglet with a message.
 
+Spaces before and after a name are ignored. A species listed twice is kept once.
+
 **Names must match.** Kinglet looks up each scientific name in the Perch 2.0 vocabulary.
 A name that differs, for example an older or newer name of the same species, is not found.
 Kinglet then warns:
