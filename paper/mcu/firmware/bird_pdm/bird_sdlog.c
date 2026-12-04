@@ -5,7 +5,9 @@
  * Runs in the main loop after each inference; the PDM DMA keeps filling its ring meanwhile (the
  * SDK's SPI driver moves bytes by interrupt, not DMA). A write longer than the ring's slack drops
  * the next window through bird_pdm.c's existing overrun check; it never corrupts a stored one.
- * Every FatFs result is checked; the first failure stops logging until reset. */
+ * Every FatFs result is checked; the first failure stops logging until reset, without touching the
+ * card again (no close: every window already written was synced, and more I/O on a failing card
+ * would only add timeouts). */
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -87,25 +89,12 @@ static bool close_one(FIL *f, const char *name)
     return r == FR_OK;
 }
 
-static bool close_files(void)
-{
-    if (!files_open)
-        return true;
-    files_open = false;
-    bool ok = close_one(&f_bin, "BIN");
-    ok = close_one(&f_csv, "CSV") && ok;
-#if BIRD_SD_AUDIO
-    ok = close_one(&f_wav, "WAV") && ok;
-#endif
-    return ok;
-}
-
 static void fail(const char *what, FRESULT r)
 {
     xprintf("[sd] %s failed (FRESULT %d%s): logging off until reset, classification continues\n",
             what, (int)r, r == FR_DENIED ? ", card or directory full" : "");
     active = false;
-    close_files();
+    files_open = false; /* left open on purpose, see the top of this file */
 }
 
 /* FatFs reports a full volume as a short write with FR_OK; map it to FR_DENIED. */
@@ -114,6 +103,23 @@ static FRESULT write_all(FIL *f, const void *p, UINT n)
     UINT bw = 0;
     FRESULT r = f_write(f, p, n, &bw);
     return (r == FR_OK && bw != n) ? FR_DENIED : r;
+}
+
+/* Normal end of a chunk: final WAV header (sizes), then close every file. */
+static bool close_chunk(void)
+{
+    files_open = false;
+#if BIRD_SD_AUDIO
+    wav.riff_bytes = 36 + wav.data_bytes;
+    FRESULT r;
+    if ((r = f_lseek(&f_wav, 0)) != FR_OK || (r = write_all(&f_wav, &wav, sizeof(wav))) != FR_OK) {
+        xprintf("[sd] final WAV header failed (FRESULT %d)\n", (int)r);
+        return false;
+    }
+    if (!close_one(&f_wav, "WAV"))
+        return false;
+#endif
+    return close_one(&f_bin, "BIN") && close_one(&f_csv, "CSV");
 }
 
 static FRESULT open_new(FIL *f, char c, const char *ext)
@@ -131,14 +137,11 @@ static bool open_chunk(void)
         return false;
     }
     if ((r = open_new(&f_csv, 'D', "CSV")) != FR_OK) {
-        close_one(&f_bin, "BIN");
-        fail("open CSV", r);
+        fail("open CSV", r); /* leaves an empty Fcccc.BIN; the reader skips it */
         return false;
     }
 #if BIRD_SD_AUDIO
     if ((r = open_new(&f_wav, 'A', "WAV")) != FR_OK) {
-        close_one(&f_bin, "BIN");
-        close_one(&f_csv, "CSV");
         fail("open WAV", r);
         return false;
     }
@@ -166,7 +169,8 @@ static bool open_chunk(void)
     wav.byte_rate = hdr.rate_hz * 2;
     wav.block_align = 2;
     wav.bits = 16;
-    wav.data_bytes = 0;
+    wav.data_bytes = 0; /* sizes written when the chunk closes; after a power cut the host takes
+                           them from the file length (kinglet.boardlog.read_wav) */
     wav.riff_bytes = 36;
     if ((r = write_all(&f_wav, &wav, sizeof(wav))) != FR_OK) {
         fail("write WAV header", r);
@@ -177,8 +181,9 @@ static bool open_chunk(void)
     return true;
 }
 
-/* Optional START.TXT at the card root: its first line (e.g. "2026-12-05T06:00:00+09:00") is copied
- * into every header unparsed; the host interprets it. */
+/* Optional START.TXT at the card root: its first line (e.g. "2026-12-05T06:00:00+09:00", the time
+ * capture starts) is copied into this session's headers unparsed; the host interprets it. The file
+ * is then renamed START.OLD, so a session after an unintended reboot gets no (stale) start time. */
 static void read_start_time(void)
 {
     FIL f;
@@ -197,6 +202,11 @@ static void read_start_time(void)
     }
     if ((r = f_close(&f)) != FR_OK)
         xprintf("[sd] close START.TXT failed (FRESULT %d)\n", (int)r);
+    r = f_unlink("START.OLD");
+    if (r == FR_OK || r == FR_NO_FILE)
+        r = f_rename("START.TXT", "START.OLD");
+    if (r != FR_OK)
+        xprintf("[sd] START.TXT not renamed (FRESULT %d): a later boot will reuse it\n", (int)r);
     hdr.start_time[br] = 0;
     for (UINT i = 0; i < br; i++)
         if (hdr.start_time[i] == '\r' || hdr.start_time[i] == '\n') {
@@ -320,15 +330,7 @@ void bird_sdlog_window(uint32_t window, uint32_t first_xfer, const int16_t *audi
         fail("write WAV", r);
         return;
     }
-    /* keep the WAV header valid after every window, so a power cut leaves a playable file */
     wav.data_bytes += hdr.window_samples * sizeof(int16_t);
-    wav.riff_bytes = 36 + wav.data_bytes;
-    const FSIZE_t end = f_tell(&f_wav);
-    if ((r = f_lseek(&f_wav, 0)) != FR_OK || (r = write_all(&f_wav, &wav, sizeof(wav))) != FR_OK ||
-        (r = f_lseek(&f_wav, end)) != FR_OK) {
-        fail("update WAV header", r);
-        return;
-    }
     if ((r = f_sync(&f_wav)) != FR_OK) {
         fail("sync WAV", r);
         return;
@@ -346,8 +348,8 @@ void bird_sdlog_window(uint32_t window, uint32_t first_xfer, const int16_t *audi
         return;
     }
     if (++n_in_file == BIRD_LOG_WINDOWS_PER_FILE) {
-        if (!close_files()) {
-            fail("close chunk", FR_DISK_ERR);
+        if (!close_chunk()) {
+            fail("close chunk", FR_DISK_ERR); /* the failing call was printed above */
             return;
         }
         hdr.chunk++;
