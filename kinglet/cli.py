@@ -33,17 +33,20 @@ from pathlib import Path
 
 import numpy as np
 
-from . import Kinglet, decode, windows
+from . import Kinglet, __version__, stream
 from .pack import build_pack, fetch_region_species, read_species_csv
 
 AUDIO_EXTS = {".wav", ".flac", ".mp3", ".ogg", ".m4a", ".wma", ".aac", ".opus"}
 
 
-def gather(paths: list[Path]) -> list[Path]:
-    out = []
+def gather(paths: list[Path]) -> list[tuple[Path, str]]:
+    """Audio files under the given files and directories, each with its path relative to the folder that holds
+    all inputs ('/'-separated): unique, so recorders that reuse file names in their own folders stay apart."""
+    files = []
     for p in paths:
-        out += sorted(q for q in p.rglob("*") if q.suffix.lower() in AUDIO_EXTS) if p.is_dir() else [p]
-    return out
+        files += sorted(q for q in p.rglob("*") if q.suffix.lower() in AUDIO_EXTS) if p.is_dir() else [p]
+    base = os.path.commonpath([os.path.abspath(p if p.is_dir() else p.parent) for p in paths])
+    return [(f, Path(os.path.relpath(f, base)).as_posix()) for f in files]
 
 
 def analyze(args) -> None:
@@ -51,40 +54,46 @@ def analyze(args) -> None:
     files = gather(args.audio)
     if not files:
         sys.exit("no audio files found")
-    if args.embeddings:
-        args.embeddings.mkdir(parents=True, exist_ok=True)
     live_groups = {g: t for g, t in model.groups.items() if t is not None}
-    t0, audio_s, n_det = time.time(), 0.0, 0
-    with args.out.open("w", newline="") as f:
+    t0, audio_s, n_det, failed = time.time(), 0.0, 0, []
+    with args.out.open("w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         w.writerow(["file", "start_s", "end_s", "label", "scientific_name", "japanese_name", "score"])
-        for k, path in enumerate(files, 1):
-            a = decode(path)
-            audio_s += len(a) / 32_000
-            starts, wins = windows(a, args.hop)
-            emb, scores, gscores = model.run(wins)
+        for k, (path, name) in enumerate(files, 1):
+            try:  # rows are written once the whole file has been read
+                blocks = [(st, *model.run(wins)) for st, wins in stream(path, args.hop)]
+            except RuntimeError as e:  # unreadable file: skip it, list it at the end
+                failed.append(name)
+                print(f"[{k}/{len(files)}] {name}: skipped ({e})", file=sys.stderr, flush=True)
+                continue
+            starts, emb, scores = (np.concatenate([b[i] for b in blocks]) for i in range(3))
+            gscores = {g: np.concatenate([b[3][g] for b in blocks]) for g in live_groups}
+            audio_s += starts[-1] + 5.0
             top = np.argsort(-scores, axis=1)[:, : args.top_k]
             for i, row in enumerate(top):
                 for j in row:
                     if scores[i, j] < args.min_score:
                         break
                     code, sci, ja = model.classes[j]
-                    w.writerow([path.name, f"{starts[i]:.1f}", f"{starts[i] + 5.0:.1f}", code, sci,
+                    w.writerow([name, f"{starts[i]:.1f}", f"{starts[i] + 5.0:.1f}", code, sci,
                                 ja, f"{scores[i, j]:.3f}"])
                     n_det += 1
                 for g, thr in live_groups.items():
                     if gscores[g][i] >= thr:
-                        w.writerow([path.name, f"{starts[i]:.1f}", f"{starts[i] + 5.0:.1f}", g, "",
+                        w.writerow([name, f"{starts[i]:.1f}", f"{starts[i] + 5.0:.1f}", g, "",
                                     "", f"{gscores[g][i]:.4f}"])
                         n_det += 1
             if args.embeddings:
-                np.savez(args.embeddings / (path.stem + ".npz"), t_start=starts,
-                         embedding=emb.astype(np.float16))
+                npz = args.embeddings / (name + ".npz")
+                npz.parent.mkdir(parents=True, exist_ok=True)
+                np.savez(npz, t_start=starts, embedding=emb.astype(np.float16))
             el = time.time() - t0
-            print(f"[{k}/{len(files)}] {path.name}: {len(wins)} windows | total {audio_s / 3600:.2f} h "
-                  f"in {el:.0f} s ({audio_s / el:.0f}x realtime)", flush=True)
+            print(f"[{k}/{len(files)}] {name}: {len(starts)} windows | total {audio_s / 3600:.2f} h "
+                  f"in {el:.0f} s ({audio_s / max(el, 1e-9):.0f}x realtime)", flush=True)
     print(f"{n_det} rows (species top {args.top_k}/window >= {args.min_score}; groups: "
           f"{', '.join(f'{g} >= {t}' for g, t in live_groups.items()) or 'none'}) -> {args.out}")
+    if failed:
+        sys.exit(f"{len(failed)} of {len(files)} files could not be read and were skipped:\n  " + "\n  ".join(failed))
 
 
 def build(args) -> None:
@@ -106,7 +115,10 @@ def build(args) -> None:
             w.writerows(species)
         print(f"{len(species)} species in {args.region} -> {sp_csv} (edit and rerun with --species)")
     else:
-        species = read_species_csv(args.species)
+        try:
+            species = read_species_csv(args.species)
+        except ValueError as e:
+            sys.exit(str(e))
     report = build_pack(args.headpack, species, args.out, compact=args.compact)
     print(json.dumps(report, indent=1))
     if report["unmatched"]:
@@ -117,6 +129,7 @@ def build(args) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser(prog="kinglet", description=__doc__.splitlines()[0])
+    ap.add_argument("--version", action="version", version=f"kinglet {__version__}")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     an = sub.add_parser("analyze", help="detect species / sound groups, extract embeddings")
@@ -148,7 +161,10 @@ def main() -> None:
     bp.set_defaults(fn=build)
 
     args = ap.parse_args()
-    args.fn(args)
+    try:
+        args.fn(args)
+    except FileNotFoundError as e:  # a missing model, pack, list or ffmpeg: one line, not a traceback
+        sys.exit(str(e))
 
 
 if __name__ == "__main__":

@@ -39,6 +39,23 @@ class Windows(unittest.TestCase):
         self.assertTrue((wins[0, :SR] == 1).all() and (wins[0, SR:] == 0).all())
 
 
+class Blocks(unittest.TestCase):
+    """Audio decoded piecewise must give exactly the windows of the whole file."""
+
+    def test_same_windows_as_whole_file(self):
+        rng = np.random.default_rng(0)
+        for n_samples in (0, SR, WIN, WIN + 1, 22 * SR, 61 * SR + 7):
+            audio = rng.uniform(-1, 1, n_samples).astype(np.float32)
+            for hop_s in (5.0, 2.5, 1.0, 7.0):
+                cuts = np.sort(rng.integers(0, n_samples + 1, 5))
+                for block in (1, 3, 128):
+                    blocks = list(kinglet._blocks(np.split(audio, cuts), int(hop_s * SR), block))
+                    starts, wins = kinglet.windows(audio, hop_s)
+                    self.assertTrue(all(len(b[0]) <= block for b in blocks))
+                    np.testing.assert_array_equal(np.concatenate([b[0] for b in blocks]), starts)
+                    np.testing.assert_array_equal(np.concatenate([b[1] for b in blocks]), wins)
+
+
 def write_wav(path: Path, samples: np.ndarray, rate: int) -> None:
     with wave.open(str(path), "wb") as w:
         w.setnchannels(1)
@@ -67,9 +84,32 @@ class Decode(unittest.TestCase):
 
     def test_failure_is_reported(self):
         with tempfile.TemporaryDirectory() as d:
-            (Path(d) / "x.wav").write_bytes(b"not audio")
-            with self.assertRaises(RuntimeError):
-                kinglet.decode(Path(d) / "x.wav")
+            for content in (b"not audio", b""):
+                (Path(d) / "x.wav").write_bytes(content)
+                with self.assertRaises(RuntimeError):
+                    kinglet.decode(Path(d) / "x.wav")
+                with self.assertRaises(RuntimeError):
+                    list(kinglet.stream(Path(d) / "x.wav"))
+
+    def test_stream_matches_decode(self):
+        """A 61-s file read 3 windows at a time (hop 2.5 s): the windows of the whole decoded file."""
+        pcm = np.random.default_rng(1).integers(-32768, 32768, 61 * 48_000)
+        with tempfile.TemporaryDirectory() as d:
+            write_wav(Path(d) / "a.wav", pcm, 48_000)  # resampled to 32 kHz on the way
+            starts, wins = kinglet.windows(kinglet.decode(Path(d) / "a.wav"), 2.5)
+            blocks = list(kinglet.stream(Path(d) / "a.wav", 2.5, block=3))
+        self.assertEqual([len(b[0]) for b in blocks], [3] * 7 + [2])
+        np.testing.assert_array_equal(np.concatenate([b[0] for b in blocks]), starts)
+        np.testing.assert_array_equal(np.concatenate([b[1] for b in blocks]), wins)
+
+
+class MissingFfmpeg(unittest.TestCase):
+    def test_install_hint(self):
+        for fn in (kinglet.decode, lambda p, ffmpeg: list(kinglet.stream(p, ffmpeg=ffmpeg))):
+            with self.assertRaises(FileNotFoundError) as cm:
+                fn("a.wav", ffmpeg="kinglet-no-such-ffmpeg")
+            self.assertIn("ffmpeg not found. Install it (", str(cm.exception))
+            self.assertIn(kinglet.FFMPEG_HINT, str(cm.exception))
 
 
 class FirstSamplesSession:
@@ -89,6 +129,43 @@ class FirstSamplesSession:
         return np.full((len(x), 1536), 3.0, np.float32), x[:, :4]
 
 
+def fake_stream(audio: dict):
+    """kinglet.stream stand-in: the windows of audio[file name], or ffmpeg's failure when that is None."""
+
+    def stream(path, hop_s=5.0, **kwargs):
+        a = audio[Path(path).as_posix()]
+        if a is None:
+            raise RuntimeError(f"ffmpeg failed on {path}: Invalid data found when processing input")
+        return kinglet._blocks([a], int(hop_s * SR), kinglet.BLOCK)
+
+    return stream
+
+
+def toy_pack(d: Path) -> Path:
+    """Exact pack over an identity head of 4 classes: 3 species and one human_voice member (threshold 0.3)."""
+    np.savez(d / "hp.npz", W=np.eye(4, dtype=np.float32), b=np.zeros(4, np.float32),
+             labels=np.array(["Aus bus", "Bus cus", "Cus dus", "Speech"]), meta="{}")
+    pack.build_pack(d / "hp.npz", [{"ebird_code": "aaa1", "scientific_name": "Aus bus", "japanese_name": "A"},
+                                   {"ebird_code": "bbb1", "scientific_name": "Bus cus"},
+                                   {"ebird_code": "ccc1", "scientific_name": "Cus dus"}],
+                    d / "p.npz", groups={"human_voice": ["Speech"]}, group_thresholds={"human_voice": 0.3})
+    return d / "p.npz"
+
+
+def run_analyze(audio: dict, *argv: str) -> str:
+    out = io.StringIO()
+    with mock.patch("onnxruntime.InferenceSession", FirstSamplesSession), \
+            mock.patch.object(cli, "stream", fake_stream(audio)), \
+            mock.patch("sys.argv", ["kinglet", "analyze", *argv]), contextlib.redirect_stdout(out):
+        cli.main()
+    return out.getvalue()
+
+
+def read_csv(path: Path) -> list[list[str]]:
+    with path.open(encoding="utf-8") as f:
+        return list(csv.reader(f))
+
+
 class Analyze(unittest.TestCase):
     def test_detections_csv(self):
         """Identity head over 4 classes, so window probabilities are the softmax of its first 4 samples:
@@ -100,23 +177,12 @@ class Analyze(unittest.TestCase):
         audio[np.arange(3)[:, None] * WIN + np.arange(4)] = np.log(probs)
         with tempfile.TemporaryDirectory() as d:
             d = Path(d)
-            np.savez(d / "hp.npz", W=np.eye(4, dtype=np.float32), b=np.zeros(4, np.float32),
-                     labels=np.array(["Aus bus", "Bus cus", "Cus dus", "Speech"]), meta="{}")
-            pack.build_pack(d / "hp.npz", [{"ebird_code": "aaa1", "scientific_name": "Aus bus", "japanese_name": "A"},
-                                           {"ebird_code": "bbb1", "scientific_name": "Bus cus"},
-                                           {"ebird_code": "ccc1", "scientific_name": "Cus dus"}],
-                            d / "p.npz", groups={"human_voice": ["Speech"]}, group_thresholds={"human_voice": 0.3})
-            out = io.StringIO()
-            with mock.patch("onnxruntime.InferenceSession", FirstSamplesSession), \
-                    mock.patch.object(cli, "decode", return_value=audio), \
-                    mock.patch("sys.argv", ["kinglet", "analyze", str(d / "rec.wav"), "--model", "toy.onnx",
-                                            "--pack", str(d / "p.npz"), "--out", str(d / "det.csv"), "--top-k", "2",
-                                            "--embeddings", str(d / "emb")]), \
-                    contextlib.redirect_stdout(out):
-                cli.main()
-            with (d / "det.csv").open() as f:
-                rows = list(csv.reader(f))
-            emb = np.load(d / "emb" / "rec.npz")
+            out = run_analyze({(d / "rec.wav").as_posix(): audio}, str(d / "rec.wav"), "--model", "toy.onnx",
+                              "--pack", str(toy_pack(d)), "--out", str(d / "det.csv"), "--top-k", "2",
+                              "--embeddings", str(d / "emb"))
+            rows = read_csv(d / "det.csv")
+            with np.load(d / "emb" / "rec.wav.npz") as z:
+                emb = dict(z)
         self.assertEqual(rows, [
             ["file", "start_s", "end_s", "label", "scientific_name", "japanese_name", "score"],
             ["rec.wav", "0.0", "5.0", "aaa1", "Aus bus", "A", "0.600"],
@@ -125,10 +191,59 @@ class Analyze(unittest.TestCase):
             ["rec.wav", "5.0", "10.0", "human_voice", "", "", "0.8000"],
             ["rec.wav", "10.0", "15.0", "aaa1", "Aus bus", "A", "0.300"],
             ["rec.wav", "10.0", "15.0", "bbb1", "Bus cus", "", "0.280"]])
-        self.assertIn("6 rows (species top 2/window >= 0.1; groups: human_voice >= 0.3)", out.getvalue())
+        self.assertIn("6 rows (species top 2/window >= 0.1; groups: human_voice >= 0.3)", out)
         np.testing.assert_array_equal(emb["t_start"], [0.0, 5.0, 10.0])
         self.assertEqual(emb["embedding"].shape, (3, 1536))
         np.testing.assert_allclose(np.linalg.norm(emb["embedding"].astype(np.float32), axis=1), 1, atol=1e-3)
+
+    def test_same_file_name_in_two_folders(self):
+        """Recorders that reuse file names: rows and embedding files stay apart (v0.4 kept the name only)."""
+        a, b = np.zeros(WIN, np.float32), np.zeros(WIN, np.float32)
+        a[0], b[1] = 9, 9  # window scores: species 1 / species 2
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            for sub in ("rec1", "rec2"):
+                (d / "site" / sub).mkdir(parents=True)
+                (d / "site" / sub / "20240501_0500.wav").touch()
+            run_analyze({(d / "site/rec1/20240501_0500.wav").as_posix(): a,
+                         (d / "site/rec2/20240501_0500.wav").as_posix(): b},
+                        str(d / "site"), "--model", "toy.onnx", "--pack", str(toy_pack(d)),
+                        "--out", str(d / "det.csv"), "--embeddings", str(d / "emb"))
+            rows = read_csv(d / "det.csv")
+            self.assertEqual(sorted(p.relative_to(d / "emb").as_posix() for p in (d / "emb").rglob("*.npz")),
+                             ["rec1/20240501_0500.wav.npz", "rec2/20240501_0500.wav.npz"])
+        self.assertEqual([r[:4] for r in rows[1:]], [["rec1/20240501_0500.wav", "0.0", "5.0", "aaa1"],
+                                                     ["rec2/20240501_0500.wav", "0.0", "5.0", "bbb1"]])
+
+    def test_unreadable_file_is_skipped(self):
+        """A file ffmpeg cannot read is listed at the end; the files after it are still analysed."""
+        a = np.zeros(WIN, np.float32)
+        a[0] = 9
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            for name in ("a.wav", "b.wav", "c.wav"):
+                (d / name).touch()
+            err = io.StringIO()
+            with self.assertRaises(SystemExit) as cm, contextlib.redirect_stderr(err):
+                run_analyze({(d / "a.wav").as_posix(): a, (d / "b.wav").as_posix(): None,
+                             (d / "c.wav").as_posix(): a},
+                            str(d), "--model", "toy.onnx", "--pack", str(toy_pack(d)), "--out", str(d / "det.csv"))
+            rows = read_csv(d / "det.csv")
+        self.assertEqual([r[0] for r in rows[1:]], ["a.wav", "c.wav"])
+        self.assertEqual(cm.exception.code, "1 of 3 files could not be read and were skipped:\n  b.wav")
+        self.assertIn("[2/3] b.wav: skipped (ffmpeg failed on", err.getvalue())
+
+    def test_missing_model_is_one_line(self):
+        with tempfile.TemporaryDirectory() as d, self.assertRaises(SystemExit) as cm:
+            run_analyze({}, "rec.wav", "--model", str(Path(d) / "missing.onnx"), "--pack", "p.npz")
+        self.assertEqual(cm.exception.code, f"model file not found: {Path(d) / 'missing.onnx'}")
+
+    def test_version(self):
+        out = io.StringIO()
+        with mock.patch("sys.argv", ["kinglet", "--version"]), contextlib.redirect_stdout(out), \
+                self.assertRaises(SystemExit):
+            cli.main()
+        self.assertEqual(out.getvalue().strip(), f"kinglet {kinglet.__version__}")
 
     def test_gather(self):
         with tempfile.TemporaryDirectory() as d:
@@ -136,8 +251,11 @@ class Analyze(unittest.TestCase):
             for name in ("b.WAV", "a.flac", "notes.txt", "sub/c.mp3"):
                 (d / name).parent.mkdir(exist_ok=True)
                 (d / name).touch()
-            self.assertEqual(cli.gather([d, Path("x.ogg")]),
-                             [d / "a.flac", d / "b.WAV", d / "sub/c.mp3", Path("x.ogg")])
+            self.assertEqual(cli.gather([d]), [(d / "a.flac", "a.flac"), (d / "b.WAV", "b.WAV"),
+                                               (d / "sub/c.mp3", "sub/c.mp3")])
+            self.assertEqual(cli.gather([d / "sub", d / "a.flac"]), [(d / "sub/c.mp3", "sub/c.mp3"),
+                                                                       (d / "a.flac", "a.flac")])
+            self.assertEqual(cli.gather([d / "a.flac"]), [(d / "a.flac", "a.flac")])
 
 
 if __name__ == "__main__":

@@ -19,6 +19,8 @@ v0.2 single-file models (logits in the graph) are not supported by this version.
 """
 
 import subprocess
+import sys
+import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -30,20 +32,76 @@ WIN = 5 * SR
 N_FFT, HOP = 1024, 320
 HANN = 0.5 - 0.5 * np.cos(2 * np.pi * np.arange(N_FFT) / N_FFT)  # periodic, as torch.hann_window
 
+BLOCK = 128  # windows decoded and scored at a time by stream(): about 80 MB of audio, whatever the file length
+FFMPEG_HINT = {"win32": "winget install Gyan.FFmpeg", "darwin": "brew install ffmpeg"}.get(
+    sys.platform, "sudo apt install ffmpeg, or your system's package manager")
+
 __version__ = "0.4.0"
+
+
+def _ffmpeg(path: str | Path, ffmpeg: str, **popen) -> subprocess.Popen:
+    """ffmpeg decoding `path` to mono float32 samples at 32 kHz on stdout."""
+    try:
+        return subprocess.Popen([ffmpeg, "-v", "error", "-nostdin", "-i", str(path),
+                                 "-ac", "1", "-ar", str(SR), "-f", "f32le", "-"], **popen)
+    except FileNotFoundError:
+        raise FileNotFoundError(f"ffmpeg not found. Install it ({FFMPEG_HINT}), then open a new terminal.") from None
 
 
 def decode(path: str | Path, ffmpeg: str = "ffmpeg") -> np.ndarray:
     """Any audio file -> mono float32 waveform at 32 kHz (requires ffmpeg on PATH)."""
-    res = subprocess.run([ffmpeg, "-v", "error", "-nostdin", "-i", str(path),
-                          "-ac", "1", "-ar", str(SR), "-f", "f32le", "-"], capture_output=True)
-    if res.returncode != 0 or not res.stdout:
-        raise RuntimeError(f"ffmpeg failed on {path}: {res.stderr.decode(errors='replace')[:200]}")
-    return np.frombuffer(res.stdout, dtype=np.float32)
+    proc = _ffmpeg(path, ffmpeg, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    out, err = proc.communicate()
+    if proc.returncode != 0 or not out:
+        raise RuntimeError(f"ffmpeg failed on {path}: {err.decode(errors='replace')[:200]}")
+    return np.frombuffer(out, dtype=np.float32)
+
+
+def stream(path: str | Path, hop_s: float = 5.0, ffmpeg: str = "ffmpeg", block: int = BLOCK):
+    """Yields (start times in s, windows) for at most `block` windows at a time while ffmpeg decodes the file:
+    the windows of windows(decode(path), hop_s), with memory bounded for any file length. Raises RuntimeError,
+    as decode does, if ffmpeg fails (then discard the blocks already received)."""
+    hop = int(hop_s * SR)
+    with tempfile.TemporaryFile() as err, _ffmpeg(path, ffmpeg, stdout=subprocess.PIPE, stderr=err) as proc:
+
+        def samples():
+            n = 0
+            while data := proc.stdout.read(4 * block * hop):
+                n += len(data)
+                yield np.frombuffer(data, dtype=np.float32)
+            if proc.wait() != 0 or not n:
+                err.seek(0)
+                raise RuntimeError(f"ffmpeg failed on {path}: {err.read(200).decode(errors='replace')}")
+
+        yield from _blocks(samples(), hop, block)
+
+
+def _blocks(chunks, hop: int, block: int):
+    """windows() over audio that arrives in pieces: the same windows, yielded at most `block` at a time."""
+    buf, b0, nxt, total = np.zeros(0, np.float32), 0, 0, 0  # buf holds samples b0, b0 + 1, ...; nxt: next start
+
+    def take(k: int) -> tuple[np.ndarray, np.ndarray]:
+        nonlocal nxt
+        s = nxt + hop * np.arange(k)
+        nxt += k * hop
+        return s / SR, np.stack([buf[i - b0 : i - b0 + WIN] for i in s])
+
+    for c in chunks:
+        buf, total = np.concatenate([buf, c]), total + len(c)
+        while (b0 + len(buf) - WIN - nxt) // hop + 1 >= block:
+            yield take(block)
+        drop = min(nxt - b0, len(buf))
+        buf, b0 = buf[drop:], b0 + drop
+    if (k := (b0 + len(buf) - WIN - nxt) // hop + 1) > 0:
+        yield take(k)
+    elif total < WIN:
+        yield np.zeros(1), np.pad(buf, (0, WIN - len(buf)))[None]
 
 
 def windows(audio: np.ndarray, hop_s: float = 5.0) -> tuple[np.ndarray, np.ndarray]:
-    """(start times in s, stacked 5 s windows); short audio is zero-padded to one window."""
+    """(start times in s, stacked 5 s windows). Windows start every hop_s seconds and only full windows are
+    kept, so up to the last 5 s of a recording are not analysed (the last 2 s of a 22-s file at hop 5 s);
+    audio shorter than one window is zero-padded to one window."""
     if len(audio) < WIN:
         audio = np.pad(audio, (0, WIN - len(audio)))
     hop = int(hop_s * SR)
@@ -102,6 +160,8 @@ class Kinglet:
     def __init__(self, model_path: str | Path, pack_path: str | Path, threads: int = 4):
         import onnxruntime as ort
 
+        if not Path(model_path).is_file():
+            raise FileNotFoundError(f"model file not found: {model_path}")
         opt = ort.SessionOptions()
         opt.intra_op_num_threads, opt.inter_op_num_threads = threads, 1
         self.sess = ort.InferenceSession(str(model_path), opt, providers=["CPUExecutionProvider"])
