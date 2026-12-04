@@ -1,0 +1,63 @@
+# よくある問題
+
+## `ffmpeg not found`
+
+Kinglet は、音声を読むために ffmpeg を必要とします。入れてください。
+
+| システム | コマンド |
+|---|---|
+| Windows | `winget install Gyan.FFmpeg` |
+| macOS | `brew install ffmpeg` |
+| Ubuntu, Debian | `sudo apt install ffmpeg` |
+| conda（どのシステムでも） | `conda install -c conda-forge ffmpeg` |
+
+そのあと、新しいターミナルを開いてください。`ffmpeg -version` で確かめられます。
+
+## ダウンロードに失敗する、またはインターネットがない
+
+Kinglet は、モデルを初めて使うときにダウンロードします。
+インターネットにつながらないコンピュータで使う場合は、先に別の場所でダウンロードしてください。
+
+```bash
+kinglet download s xs b      # 必要なモデル
+```
+
+ファイルは Kinglet のキャッシュフォルダに入ります。その場所はコマンドが表示します。
+そのフォルダを、もう一方のコンピュータの同じ場所にコピーしてください。
+または、環境変数 `KINGLET_CACHE` でコピーの場所を指定してください。
+壊れた状態で届いたダウンロードは残しません。コマンドをもう一度実行してください。
+
+## `model file not found`
+
+`--model` のあとのパスが存在しません。
+リリースされたモデルなら、`--model s`、`--model xs`、`--model b` とだけ書いてください。
+
+## 種リストのエラー
+
+- `a species list needs a scientific_name column`: その列を加えてください。綴りはこのとおりにしてください。
+- `is not UTF-8 text`: Excel で、ファイルを「CSV UTF-8」として保存してください。
+- `WARNING: ... species are not in the model's vocabulary`: これらの名前は見つかりませんでした。
+  綴りを確かめるか、その種の別の名前を試してください。
+  [自分の種リスト](species-lists.md) を見てください。
+
+## `files could not be read and were skipped`
+
+ffmpeg がこれらのファイルを読めませんでした。他のファイルは解析されました。
+ファイルが空か、壊れているか、まだコピーの途中かもしれません。
+1 つを音声プレーヤーで開いて確かめてください。
+
+## コンピュータによって結果が少し違う
+
+スコアは、プロセッサや ONNX Runtime のバージョンによって、最後の桁が違うことがあります。
+デモでは 0.01 までの違いを許しています。
+
+## 録音の最後が抜けている
+
+Kinglet は 5 秒そろった区間だけを解析します。そのため、ファイルの最後の最大 5 秒は飛ばされます。
+[はじめての解析](first-analysis.md) を見てください。
+
+## それでも解決しないとき
+
+[GitHub](https://github.com/0kam/kinglet/issues) に issue を立ててください。
+`kinglet --version` の出力、お使いの OS、
+実行したコマンド、エラーメッセージの全文を書いてください。

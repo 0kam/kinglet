@@ -1,0 +1,74 @@
+# Searching with embeddings
+
+An embedding is a list of 1,536 numbers that describes a 5-second window.
+Windows that sound alike have embeddings that point the same way.
+You can use them to find more calls like an example,
+or to train a classifier for a sound that Kinglet does not know.
+
+## Save the embeddings
+
+```bash
+kinglet analyze recordings/ --embeddings emb/
+```
+
+Kinglet writes one file per recording into `emb/`, in the same folders as the recordings:
+`emb/recorder1/20240501_050000.wav.npz`.
+Each file holds two arrays:
+
+- `t_start`: the start time of every window, in seconds;
+- `embedding`: one row of 1,536 numbers per window (16-bit floats, unit length).
+
+## Find windows like an example
+
+This script ranks all windows by their similarity to one window.
+It needs only numpy.
+
+```python
+from pathlib import Path
+
+import numpy as np
+
+files, starts, embs = [], [], []
+for path in sorted(Path("emb").rglob("*.npz")):
+    with np.load(path) as z:
+        files += [path.relative_to("emb").as_posix()[: -len(".npz")]] * len(z["t_start"])
+        starts.append(z["t_start"])
+        embs.append(z["embedding"].astype(np.float32))
+starts, embs = np.concatenate(starts), np.concatenate(embs)
+
+query = embs[1]                      # an example: the second window of the first file
+similarity = embs @ query            # unit-length embeddings: the dot product is the cosine similarity
+for i in np.argsort(-similarity)[:5]:
+    print(f"{files[i]}  {starts[i]:5.1f} s  {similarity[i]:.3f}")
+```
+
+On the three demo recordings (`kinglet analyze <demo folder> --embeddings emb/`) it prints:
+
+```text
+BIAL_20210420_071504_0-20s.flac    5.0 s  1.000
+BIAL_20210420_071504_0-20s.flac   10.0 s  0.755
+BIAL_20210420_071504_0-20s.flac    0.0 s  0.753
+BIAL_20210420_071504_0-20s.flac   15.0 s  0.750
+SCHF_20230422_045610_0-20s.flac   10.0 s  0.652
+```
+
+The query window itself comes first, with similarity 1.
+Listen to the windows at the top of the list to judge the result.
+For many recordings, use a search index such as [Perch-Hoplite](perch-hoplite.md).
+
+## Using Kinglet and Perch 2.0 together
+
+Kinglet's embeddings are close to those of Perch 2.0.
+On the WABAD soundscapes, the mean cosine similarity between the two models' embeddings
+of the same window is 0.87 (`b`), 0.86 (`s`) and 0.83 (`xs`).
+So you can, for example, search a Kinglet archive with Perch examples.
+In few-shot retrieval this kept 93–100% of Perch's own retrieval accuracy.
+
+Kinglet returns unit-length embeddings. When you mix the two models,
+scale the Perch 2.0 embeddings to unit length too:
+
+```python
+perch = perch / np.linalg.norm(perch, axis=1, keepdims=True)
+```
+
+The [model card](https://github.com/0kam/kinglet/blob/main/MODEL_CARD.md) has the measurements.

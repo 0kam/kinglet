@@ -1,0 +1,63 @@
+# Common problems
+
+## `ffmpeg not found`
+
+Kinglet needs ffmpeg to read audio. Install it:
+
+| system | command |
+|---|---|
+| Windows | `winget install Gyan.FFmpeg` |
+| macOS | `brew install ffmpeg` |
+| Ubuntu, Debian | `sudo apt install ffmpeg` |
+| conda (any system) | `conda install -c conda-forge ffmpeg` |
+
+Then open a new terminal. Check with `ffmpeg -version`.
+
+## The download fails, or there is no internet
+
+Kinglet downloads a model the first time you use it.
+On a computer without internet, download it elsewhere first:
+
+```bash
+kinglet download s xs b      # the models you need
+```
+
+The files go to Kinglet's cache folder; the command prints where it is.
+Copy that folder to the same place on the other computer,
+or point the environment variable `KINGLET_CACHE` to a copy.
+A download that arrives damaged is not kept. Run the command again.
+
+## `model file not found`
+
+The path after `--model` does not exist.
+For the released models, write just `--model s`, `--model xs` or `--model b`.
+
+## Species list errors
+
+- `a species list needs a scientific_name column`: add that column, spelled exactly so.
+- `is not UTF-8 text`: in Excel, save the file as "CSV UTF-8".
+- `WARNING: ... species are not in the model's vocabulary`: these names were not found.
+  Check the spelling, or try another name for the species.
+  See [Your own species list](species-lists.md).
+
+## `files could not be read and were skipped`
+
+ffmpeg could not read these files. The others were analysed.
+The files may be empty, damaged, or still being copied.
+Open one in an audio player to check.
+
+## Results differ slightly between computers
+
+Scores can differ in the last digit between processors and ONNX Runtime versions.
+The demo allows a difference of 0.01.
+
+## The end of a recording is missing
+
+Kinglet analyses full 5-second windows only, so up to the last 5 seconds of a file are skipped.
+See [Your first analysis](first-analysis.md#what-to-know-about-long-runs).
+
+## Still stuck?
+
+Open an issue on [GitHub](https://github.com/0kam/kinglet/issues).
+Include the output of `kinglet --version`, your operating system,
+the command you ran and the full error message.

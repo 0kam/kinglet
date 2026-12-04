@@ -1,0 +1,76 @@
+# Python API
+
+コマンドラインと Python は、同じコードを使います。
+`kinglet analyze` が書き出すものは、すべて `Kinglet.analyze` から来ています。
+
+## モデルを読み込んでファイルを解析する
+
+```python
+import kinglet
+
+model = kinglet.load("s", species="JP")        # 初回にダウンロード
+result = model.analyze("field_recording.wav")
+
+for d in result.detections:
+    print(d["start_s"], d["scientific_name"], round(d["score"], 3))
+```
+
+`kinglet.load(model="s", species=None, threads=4)`
+
+- `model`: `"s"`、`"xs"`、`"b"` のどれかです。
+- `species`: すべてのクラスなら `None`、日本の 317 種なら `"JP"` です。
+  種リストの CSV のパス（[自分の種リスト](species-lists.md) を見てください）も使えます。
+  CSV の列と同じキーを持つ dict のリストも使えます。
+- `threads`: モデルが使う CPU のスレッド数です。
+
+`model.analyze(path, hop_s=5.0, top_k=3, min_score=0.1)` は、音声ファイル 1 つを ffmpeg で読みます。
+読むときは、区間をひとまとまりずつ読みます。ffmpeg がファイルを読めないときは `RuntimeError` を出します。
+4 つのフィールドを持つ `Result` を返します。
+
+| フィールド | 内容 |
+|---|---|
+| `starts` | 区間の始まりの時刻（秒）。形は (n,) |
+| `embeddings` | 長さ 1 の埋め込み。形は (n, 1536) |
+| `detections` | dict のリスト。Kinglet の表の 1 行が 1 つの dict です |
+| `group_scores` | dict。グループ名 → スコア（形は (n,)）。すべての音グループについて入ります |
+
+それぞれの検出は、キー `start_s`、`end_s`、`label`、`scientific_name`、`japanese_name`、
+`common_name`、`score`、`group`（音グループの行なら `True`）を持ちます。
+
+音グループのしきい値は `model.group_thresholds` にあります。
+
+```python
+voice = result.group_scores["human_voice"] >= model.group_thresholds["human_voice"]
+```
+
+## 低レベルの関数
+
+これらは Kinglet v0.4 の関数です。今でも使えます。
+
+```python
+from kinglet import Kinglet, decode, windows
+
+m = Kinglet("kinglet-s-v0.4.0.power.onnx", "jp.npz")       # モデルのファイルとパックのファイル
+starts, wins = windows(decode("field_recording.wav"))      # 32 kHz・モノラルの 5 秒区間
+embeddings, scores, groups = m.run(wins)                   # (n, 1536), (n, species), {group: (n,)}
+```
+
+| 関数 | 働き |
+|---|---|
+| `kinglet.decode(path)` | どの音声ファイルも、32 kHz・モノラルの float32 のサンプルにします（ffmpeg が必要） |
+| `kinglet.windows(audio, hop_s=5.0)` | サンプル → （始まりの時刻、160,000 サンプルの区間） |
+| `kinglet.stream(path, hop_s=5.0)` | `windows(decode(path))` と同じですが、最大 128 区間ずつのまとまりで返します |
+| `Kinglet(model_path, pack_path)` | モデルのファイルとパック（`.npz` ファイル、または `kinglet.pack.fold` が返すフィールド） |
+| `Kinglet.run(wins)` | 区間 → 埋め込み、種のスコア、グループのスコア |
+| `Kinglet.classes` | 種ごとに 1 つの `(code, scientific_name, japanese_name)`。`Kinglet.common_names` もあります |
+| `kinglet.fetch(name)` | リリースされたファイルの、手元でのパス。初回にダウンロードします |
+| `kinglet.cache_dir()` | ダウンロードしたファイルの置き場所（`KINGLET_CACHE` で変えられます） |
+| `kinglet.pack.read_species_csv(path)` | 種リストを読みます |
+| `kinglet.pack.fold(headpack, species)` | 種リストに合わせたモデルの出力を、メモリ上に作ります |
+| `kinglet.pack.build_pack(headpack, species, out)` | 同じものを、ファイルに書き出します |
+| `kinglet.perch.export_perch(model, headpack, out)` | Perch と同じ構成の ONNX ファイル（[Perch-Hoplite で使う](perch-hoplite.md)） |
+| `kinglet.embedding_from_feature(model, feature)` | マイコンに保存した特徴から、埋め込みを作り直します |
+
+`export_perch` と `embedding_from_feature` には onnx パッケージが必要です: `pip install "kinglet-bio[mcu]"`。
+
+モデルのファイル、その入力と出力、パックの形式は、[モデルカード](https://github.com/0kam/kinglet/blob/main/MODEL_CARD.md) で説明しています。

@@ -1,0 +1,17 @@
+site_name: Kinglet
+site_description: 録音から鳥の種や他の音を、普通のノートパソコンで見つけます。
+repo_url: https://github.com/0kam/kinglet
+docs_dir: ja
+theme:
+  name: readthedocs
+  locale: ja
+nav:
+  - ホーム: index.md
+  - はじめての解析: first-analysis.md
+  - 自分の種リスト: species-lists.md
+  - 検出の確認としきい値: checking-detections.md
+  - 埋め込みで探す: embeddings.md
+  - Perch-Hoplite で使う: perch-hoplite.md
+  - 出力の列: output-columns.md
+  - Python API: python-api.md
+  - よくある問題: troubleshooting.md

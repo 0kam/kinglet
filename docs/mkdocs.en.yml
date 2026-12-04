@@ -1,0 +1,17 @@
+site_name: Kinglet
+site_description: Find bird species and other sounds in field recordings on an ordinary laptop.
+repo_url: https://github.com/0kam/kinglet
+docs_dir: en
+theme:
+  name: readthedocs
+  locale: en
+nav:
+  - Home: index.md
+  - Your first analysis: first-analysis.md
+  - Your own species list: species-lists.md
+  - Checking detections and thresholds: checking-detections.md
+  - Searching with embeddings: embeddings.md
+  - Use with Perch-Hoplite: perch-hoplite.md
+  - Output columns: output-columns.md
+  - Python API: python-api.md
+  - Common problems: troubleshooting.md

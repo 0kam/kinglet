@@ -1,0 +1,77 @@
+# Python API
+
+The command line and Python use the same code.
+Everything `kinglet analyze` writes comes from `Kinglet.analyze`.
+
+## Load a model and analyse a file
+
+```python
+import kinglet
+
+model = kinglet.load("s", species="JP")        # downloaded on first use
+result = model.analyze("field_recording.wav")
+
+for d in result.detections:
+    print(d["start_s"], d["scientific_name"], round(d["score"], 3))
+```
+
+`kinglet.load(model="s", species=None, threads=4)`
+
+- `model`: `"s"`, `"xs"` or `"b"`.
+- `species`: `None` for every class, `"JP"` for the 317 species of Japan,
+  the path of a species CSV (see [Your own species list](species-lists.md)),
+  or a list of dicts with the same keys as the CSV columns.
+- `threads`: CPU threads for the model.
+
+`model.analyze(path, hop_s=5.0, top_k=3, min_score=0.1)` reads one audio file with ffmpeg,
+a block of windows at a time. It raises `RuntimeError` if ffmpeg cannot read the file.
+It returns a `Result` with four fields:
+
+| field | content |
+|---|---|
+| `starts` | window start times in seconds, shape (n,) |
+| `embeddings` | unit-length embeddings, shape (n, 1536) |
+| `detections` | a list of dicts, one per row of the Kinglet table |
+| `group_scores` | a dict: group name → scores, shape (n,), for every sound group |
+
+Each detection has the keys `start_s`, `end_s`, `label`, `scientific_name`, `japanese_name`,
+`common_name`, `score` and `group` (`True` for a sound-group row).
+
+Sound-group thresholds are in `model.group_thresholds`:
+
+```python
+voice = result.group_scores["human_voice"] >= model.group_thresholds["human_voice"]
+```
+
+## Lower-level functions
+
+These are the functions of Kinglet v0.4. They keep working.
+
+```python
+from kinglet import Kinglet, decode, windows
+
+m = Kinglet("kinglet-s-v0.4.0.power.onnx", "jp.npz")       # a model file and a pack file
+starts, wins = windows(decode("field_recording.wav"))      # 5-s windows at 32 kHz, mono
+embeddings, scores, groups = m.run(wins)                   # (n, 1536), (n, species), {group: (n,)}
+```
+
+| function | what it does |
+|---|---|
+| `kinglet.decode(path)` | any audio file → mono float32 samples at 32 kHz (needs ffmpeg) |
+| `kinglet.windows(audio, hop_s=5.0)` | samples → (start times, windows of 160,000 samples) |
+| `kinglet.stream(path, hop_s=5.0)` | like `windows(decode(path))`, but yields blocks of at most 128 windows |
+| `Kinglet(model_path, pack_path)` | a model file plus a pack (a `.npz` file, or the fields from `kinglet.pack.fold`) |
+| `Kinglet.run(wins)` | windows → embeddings, species scores, group scores |
+| `Kinglet.classes` | one `(code, scientific_name, japanese_name)` per species; `Kinglet.common_names` |
+| `kinglet.fetch(name)` | the local path of a released file, downloaded on first use |
+| `kinglet.cache_dir()` | where downloads are kept (`KINGLET_CACHE` changes it) |
+| `kinglet.pack.read_species_csv(path)` | read a species list |
+| `kinglet.pack.fold(headpack, species)` | the model output for a species list, in memory |
+| `kinglet.pack.build_pack(headpack, species, out)` | the same, written to a file |
+| `kinglet.perch.export_perch(model, headpack, out)` | the Perch-layout ONNX file ([Perch-Hoplite](perch-hoplite.md)) |
+| `kinglet.embedding_from_feature(model, feature)` | rebuild embeddings from features stored on a microcontroller |
+
+`export_perch` and `embedding_from_feature` need the onnx package: `pip install "kinglet-bio[mcu]"`.
+
+The [model card](https://github.com/0kam/kinglet/blob/main/MODEL_CARD.md) describes the model files,
+their inputs and outputs, and the pack format.

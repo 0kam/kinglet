@@ -1,0 +1,77 @@
+# Output columns
+
+`kinglet analyze` writes one or more formats. Choose them with `--format`, separated by commas:
+
+```bash
+kinglet analyze recordings/ --format kinglet,birdnet,raven,audacity --out results/
+```
+
+| format | file | content |
+|---|---|---|
+| `kinglet` (default) | one table: `detections.csv` | species and sound groups |
+| `birdnet` | one table: `detections.birdnet.csv` | species, in the columns of BirdNET-Analyzer |
+| `raven` | one file per recording: `<recording>.selection.table.txt` | species |
+| `audacity` | one file per recording: `<recording>.labels.txt` | species |
+
+**Where the files go.** `--out` is either a `.csv` file or a folder.
+
+- A `.csv` file holds one table: `--format kinglet` (the default) or `--format birdnet`.
+  Without `--out`, the Kinglet table goes to `kinglet_detections.csv`.
+- A folder holds any formats. Without `--out`, other formats go to `kinglet_results/`.
+  Files for each recording keep the folders of the input:
+  `results/recorder1/20240501_050000.wav.selection.table.txt`.
+
+All files are UTF-8 text.
+
+## Which rows are written
+
+For every 5-second window, Kinglet writes:
+
+- the species with the highest scores, at most `--top-k` (default 3),
+  each with a score of at least `--min-score` (default 0.1), best first;
+- then each sound group whose score passes the group's own threshold
+  (see [Checking detections](checking-detections.md#sound-groups)).
+  Sound groups are written to the Kinglet table only.
+
+Without a species list, "species" means every class Kinglet knows, apart from the sound groups.
+This includes frogs, insects and mammals, and some sounds such as musical instruments.
+
+## `kinglet`: the Kinglet table
+
+| column | content |
+|---|---|
+| `file` | the recording, as a path inside the folder you gave (`/` between folders) |
+| `start_s` | start of the window, in seconds |
+| `end_s` | end of the window, in seconds (`start_s` + 5) |
+| `label` | the `ebird_code` from the species list, else the scientific name; or the name of a sound group |
+| `scientific_name` | scientific name (empty for a sound group) |
+| `japanese_name` | from the species list, if it has this column |
+| `score` | probability, 3 decimals for species and 4 for sound groups |
+| `common_name` | from the species list; only present when the list has this column |
+
+## `birdnet`: BirdNET-Analyzer columns
+
+`Start (s)`, `End (s)`, `Scientific name`, `Common name`, `Confidence`, `File`.
+These are the column names of BirdNET-Analyzer's CSV output,
+so tools written for that format can read the table.
+`Common name` is the list's `common_name`, else its `japanese_name`, else the scientific name.
+`File` is the path of the recording as Kinglet found it.
+
+Kinglet scores are not BirdNET confidences. A threshold that suits BirdNET does not suit Kinglet.
+
+## `raven`: Raven selection tables
+
+One tab-separated file per recording, with the columns
+`Selection`, `View`, `Channel`, `Begin Time (s)`, `End Time (s)`, `Low Freq (Hz)`, `High Freq (Hz)`,
+`Species Code`, `Scientific Name`, `Common Name`, `Confidence`.
+Each detection covers the whole window and the whole frequency range (0–16,000 Hz).
+
+## `audacity`: Audacity labels
+
+One tab-separated file per recording, without a header:
+start time, end time and a label such as `Turdus philomelos 0.900` (name and score).
+
+## Embeddings
+
+`--embeddings DIR` writes one `.npz` file per recording, with the arrays `t_start` (seconds) and `embedding`
+(windows × 1,536, unit length, 16-bit floats). See [Searching with embeddings](embeddings.md).
