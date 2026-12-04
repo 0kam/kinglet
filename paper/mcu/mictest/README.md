@@ -18,8 +18,8 @@ resampled to `rate_hz`. The board's stored features are used only for bug check 
 1. Board: flash the `mcu-sdlog` firmware built with `BIRD_SD_AUDIO=1` (BUILD.md section 9). Card: FAT32 or
    exFAT, at least 1 GB free. Put `START.TXT` at the card root; its first line is the time you will power the
    board, e.g. `2026-12-10T10:00:00+09:00` (only labels the log; the analysis does not need it).
-2. Song Meter Micro 2 (settings not checked against the device): sample rate 32 kHz (if not offered, the
-   next higher one, e.g. 48 kHz), default gain, no high-pass filter, continuous recording (no duty cycle),
+2. Song Meter Micro 2: sample rate 32 kHz, default gain (the device has no high-pass filter setting),
+   continuous recording (no duty cycle),
    longest file length so the session is one file. Fresh batteries, empty card, clock set.
 3. Copy `playlist.wav` to the phone or laptop that drives the speaker. Turn off notifications, equaliser,
    "sound enhancement", volume levelling and crossfade. Charge the speaker.
