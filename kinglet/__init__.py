@@ -15,6 +15,8 @@ embedding and varying in length between windows).
 Scores are softmax probabilities (an exact pack reads the full 14,795-way softmax, a compact pack
 approximates the out-of-pack mass with its "other" row); a group's score is the sum of its member
 probabilities. Prebuilt packs ship for Japan; `kinglet build-pack` folds any species list.
+Common names: English ships with the package (names_en.csv.gz); other languages come from a separate
+CC BY-SA 4.0 file, downloaded on first use (common_names; see NOTICE).
 A trunk comes in two forms with the same outputs: the power-input trunk (input "power", the
 power spectrogram, which Kinglet computes with numpy's FFT; the faster form for Python) and the
 waveform-input trunk (input "waveform" (batch, 160000) float32 in [-1, 1]; preprocessing inside the
@@ -22,6 +24,8 @@ graph as a DFT matrix product, for runtimes without numpy). Kinglet accepts eith
 v0.2 single-file models (logits in the graph) are not supported by this version.
 """
 
+import csv
+import gzip
 import hashlib
 import http.client
 import os
@@ -31,6 +35,7 @@ import tempfile
 import urllib.request
 import warnings
 from dataclasses import dataclass
+from importlib import resources
 from pathlib import Path
 
 import numpy as np
@@ -47,6 +52,8 @@ FFMPEG_HINT = {"win32": "winget install Gyan.FFmpeg", "darwin": "brew install ff
     sys.platform, "sudo apt install ffmpeg, or your system's package manager")
 
 TIERS = ("s", "xs", "b")
+VOCAB = 14_795  # classes of Perch 2.0
+JP_LIST = Path(__file__).with_name("species-jp.csv")  # the 317 bird species of Japan (no names)
 MODEL_VERSION = "v0.4.0"
 MODEL_URL = f"https://github.com/0kam/kinglet/releases/download/{MODEL_VERSION}"  # fetch() downloads from here
 SHA256 = {
@@ -59,8 +66,12 @@ SHA256 = {
     "kinglet-s-v0.4.0.onnx": "a0baab1201014876e40bde6c9e64d28b880ffa215f0125842ea6066db96a1238",
     "kinglet-xs-v0.4.0.onnx": "343447f39a8f79737a8426e8c48a482f5cfb3c5f60b44f9509638a4e718773b3",
     "kinglet-b-v0.4.0.onnx": "47a80ad1800bf77b343612e07c86d92e50d6551e5211d620515f06ec8cdbfdf3",
-    "kinglet-v0.4.0.species-jp.csv": "c351103bcc6fede9a09dcb3ec9742846039610f4beec6b76f79bf32e31c62135",
 }
+# Common names in other languages than English: a separate file under CC BY-SA 4.0 (built by
+# names/build_names.py from BirdNET+ Taxonomy), not part of the package; downloaded on first use.
+NAMES_FILE = "kinglet-names-v1.csv.gz"
+NAMES_URL = "https://github.com/0kam/kinglet/releases/download/names-v1"  # not hosted yet: owner to decide
+SHA256[NAMES_FILE] = "c5f0741b336a725da107ba9b79b801e7ec11436dec468f841551ec4f7374a6e2"
 
 __version__ = "0.5.0.dev0"
 
@@ -117,15 +128,53 @@ def _download(url: str, path: Path, sha256: str) -> Path:
     return path
 
 
-def load(model: str = "s", species: str | Path | list[dict] | None = None, threads: int = 4) -> "Kinglet":
+def _read_names(lines, column: str) -> tuple[dict[int, str], dict[str, str]]:
+    """({vocab index: name}, {Perch label: name}) from a names table; '#' lines are its notes."""
+    rows = csv.reader(line for line in lines if not line.startswith("#"))
+    head = next(rows)
+    if column not in head:
+        langs = ", ".join(h for h in head if h not in ("vocab_index", "label", "source"))
+        raise ValueError(f"no names in {column!r}; the names file has: {langs}")
+    k = head.index(column)
+    by_index, by_label = {}, {}
+    for r in rows:
+        if r[k]:
+            by_index[int(r[0])] = by_label[r[1]] = r[k]
+    return by_index, by_label
+
+
+def common_names(lang: str = "en", path: str | Path | None = None) -> tuple[dict[int, str], dict[str, str]]:
+    """({vocab index: common name}, {Perch label: common name}) in a language. "en" is the table bundled with
+    the package. Other languages (ja, de, fr, ...) come from the multilingual file: `path`, else NAMES_FILE in
+    cache_dir(), downloaded on first use; where it has no name for a class, the English name is kept. If the
+    file cannot be had, warns in one line and returns English. Raises ValueError for a language it lacks."""
+    with gzip.open(resources.files("kinglet").joinpath("names_en.csv.gz").open("rb"), "rt", encoding="utf-8") as f:
+        by_index, by_label = _read_names(f, "common_name")
+    if lang == "en":
+        return by_index, by_label
+    try:
+        path = Path(path) if path else _download(f"{NAMES_URL}/{NAMES_FILE}", cache_dir() / NAMES_FILE,
+                                                 SHA256[NAMES_FILE])
+        with gzip.open(path, "rt", encoding="utf-8", newline="") as f:
+            idx, lab = _read_names(f, lang)
+    except (OSError, DownloadError) as e:  # missing or damaged file, failed download, no network
+        warnings.warn(f"common names in {lang!r} are not available ({e}); using English names", stacklevel=2)
+        return by_index, by_label
+    return by_index | idx, by_label | lab
+
+
+def load(model: str = "s", species: str | Path | list[dict] | None = None, threads: int = 4,
+         names: str = "en", names_file: str | Path | None = None) -> "Kinglet":
     """A released model (s, xs or b), downloaded on first use. species: None reports every class the model
     knows (the 14,795 classes of Perch 2.0; sound classes through their groups), "JP" the 317 Japanese species
-    of the release, a path to a species CSV (columns: kinglet.pack.read_species_csv), or a list of such rows."""
+    that ship with the package, a path to a species CSV (columns: kinglet.pack.read_species_csv), or a list of
+    such rows. names, names_file: the language of the common names (see common_names); a common_name given in
+    the species list is kept."""
     if model not in TIERS:
         raise ValueError(f"model must be one of {', '.join(TIERS)}; "
                          "load your own files with Kinglet(model_path, pack_path)")
     if isinstance(species, str) and species.upper() == "JP":
-        species = fetch(f"kinglet-{MODEL_VERSION}.species-jp.csv")
+        species = JP_LIST
     if isinstance(species, (str, Path)):
         species = read_species_csv(species)
     pack, report = fold(fetch(f"kinglet-{model}-{MODEL_VERSION}.headpack.npz"), species)
@@ -134,7 +183,7 @@ def load(model: str = "s", species: str | Path | list[dict] | None = None, threa
     if report["unmatched"]:
         warnings.warn(f"{len(report['unmatched'])} species are not in the model's vocabulary and are never "
                       f"detected: {', '.join(report['unmatched'])}", stacklevel=2)
-    return Kinglet(fetch(f"kinglet-{model}-{MODEL_VERSION}.power.onnx"), pack, threads)
+    return Kinglet(fetch(f"kinglet-{model}-{MODEL_VERSION}.power.onnx"), pack, threads, names, names_file)
 
 
 def _ffmpeg(path: str | Path, ffmpeg: str, **popen) -> subprocess.Popen:
@@ -278,10 +327,12 @@ class Result:
 
 class Kinglet:
     """Trunk ONNX + head pack (a .npz file, or the fields kinglet.pack.fold returns). `classes` rows:
-    (ebird_code, scientific_name, japanese_name); `common_names` from the species list ("" if none);
+    (ebird_code, scientific_name, japanese_name); `common_names`: the species list's common_name, else the
+    name in the language `names` (see common_names; "" if there is none);
     `group_thresholds` (also `groups`) maps group name -> operating threshold (or None if not calibrated)."""
 
-    def __init__(self, model_path: str | Path, pack_path: str | Path | dict, threads: int = 4):
+    def __init__(self, model_path: str | Path, pack_path: str | Path | dict, threads: int = 4,
+                 names: str = "en", names_file: str | Path | None = None):
         import onnxruntime as ort
 
         if not Path(model_path).is_file():
@@ -300,7 +351,11 @@ class Kinglet:
         self.classes = list(zip([str(c) for c in p["codes"][:n]],
                                 [str(s) for s in p["scientific_name"]],
                                 [str(j) for j in p["japanese_name"]]))
-        self.common_names = [str(c) for c in p.get("common_name", [""] * n)]
+        by_index, by_label = common_names(names, names_file)
+        full = self.cols is not None and len(self.W) == VOCAB + 1  # exact pack over the Perch 2.0 head
+        vocab = self.cols if full else [-1] * n  # its column is each row's vocabulary index
+        self.common_names = [str(own) or by_index.get(int(v)) or by_label.get(sci, "")
+                             for own, v, (_, sci, _) in zip(p.get("common_name", [""] * n), vocab, self.classes)]
         self.group_cols = p["group_cols"]
         self.groups = self.group_thresholds = p["group_thresholds"]
 

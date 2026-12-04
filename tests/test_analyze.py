@@ -197,13 +197,13 @@ class Analyze(unittest.TestCase):
             with np.load(d / "emb" / "rec.wav.npz") as z:
                 emb = dict(z)
         self.assertEqual(rows, [
-            ["file", "start_s", "end_s", "label", "scientific_name", "japanese_name", "score"],
-            ["rec.wav", "0.0", "5.0", "aaa1", "Aus bus", "A", "0.600"],
-            ["rec.wav", "0.0", "5.0", "bbb1", "Bus cus", "", "0.300"],
-            ["rec.wav", "5.0", "10.0", "aaa1", "Aus bus", "A", "0.120"],
-            ["rec.wav", "5.0", "10.0", "human_voice", "", "", "0.8000"],
-            ["rec.wav", "10.0", "15.0", "aaa1", "Aus bus", "A", "0.300"],
-            ["rec.wav", "10.0", "15.0", "bbb1", "Bus cus", "", "0.280"]])
+            ["file", "start_s", "end_s", "label", "scientific_name", "japanese_name", "score", "common_name"],
+            ["rec.wav", "0.0", "5.0", "aaa1", "Aus bus", "A", "0.600", ""],  # toy names: no English name
+            ["rec.wav", "0.0", "5.0", "bbb1", "Bus cus", "", "0.300", ""],
+            ["rec.wav", "5.0", "10.0", "aaa1", "Aus bus", "A", "0.120", ""],
+            ["rec.wav", "5.0", "10.0", "human_voice", "", "", "0.8000", ""],
+            ["rec.wav", "10.0", "15.0", "aaa1", "Aus bus", "A", "0.300", ""],
+            ["rec.wav", "10.0", "15.0", "bbb1", "Bus cus", "", "0.280", ""]])
         self.assertIn("6 rows (species top 2/window >= 0.1; groups: human_voice >= 0.3)", out)
         np.testing.assert_array_equal(emb["t_start"], [0.0, 5.0, 10.0])
         self.assertEqual(emb["embedding"].shape, (3, 1536))
@@ -239,7 +239,7 @@ class Analyze(unittest.TestCase):
                                                "5.000\t10.000\tA 0.120"])
 
     def test_common_name_column(self):
-        """A species list with common names adds a last common_name column to the kinglet table."""
+        """The species list's common names fill the last column of the kinglet table."""
         audio = np.zeros(WIN, np.float32)
         audio[0] = 9
         with tempfile.TemporaryDirectory() as d:

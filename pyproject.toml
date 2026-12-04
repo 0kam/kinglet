@@ -33,4 +33,4 @@ kinglet = "kinglet.cli:main"
 packages = ["kinglet"]
 
 [tool.setuptools.package-data]
-kinglet = ["groups.json"]
+kinglet = ["groups.json", "names_en.csv.gz", "species-jp.csv"]

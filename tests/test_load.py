@@ -139,9 +139,9 @@ class Load(unittest.TestCase):
                  W=np.random.default_rng(0).normal(size=(len(labels), 4)).astype(np.float16),
                  b=np.zeros(len(labels), np.float32), labels=np.array(labels), meta="{}")
         (cache / f"kinglet-s-{kinglet.MODEL_VERSION}.power.onnx").touch()
-        (cache / f"kinglet-{kinglet.MODEL_VERSION}.species-jp.csv").write_text(
-            "ebird_code,scientific_name,japanese_name,vocab_index\nbbb1,Bus cus,ビ,1\n", encoding="utf-8")
+        (cache / "jp.csv").write_text("ebird_code,scientific_name,vocab_index\nbbb1,Bus cus,1\n", encoding="utf-8")
         for patch in (mock.patch.dict(os.environ, {"KINGLET_CACHE": str(cache)}),
+                      mock.patch.object(kinglet, "JP_LIST", cache / "jp.csv"),
                       mock.patch("onnxruntime.InferenceSession", FeatureSession)):
             patch.start()
             self.addCleanup(patch.stop)
@@ -152,7 +152,7 @@ class Load(unittest.TestCase):
         self.assertEqual(m.group_thresholds, pack.default_groups()[1])
 
     def test_japanese_list(self):
-        self.assertEqual(kinglet.load("s", species="JP").classes, [("bbb1", "Bus cus", "ビ")])
+        self.assertEqual(kinglet.load("s", species="JP").classes, [("bbb1", "Bus cus", "")])
 
     def test_species_rows_and_warning(self):
         with self.assertWarns(UserWarning) as cm:
@@ -177,7 +177,7 @@ class Load(unittest.TestCase):
                                         "--out", str(Path(d) / "det.csv")]), contextlib.redirect_stdout(io.StringIO()):
             cli.main()
             rows = (Path(d) / "det.csv").read_text(encoding="utf-8").splitlines()
-        self.assertEqual(rows[1].split(",")[:6], ["rec.wav", "0.0", "5.0", "bbb1", "Bus cus", "ビ"])
+        self.assertEqual(rows[1].split(",")[:6], ["rec.wav", "0.0", "5.0", "bbb1", "Bus cus", ""])
 
     def test_unknown_model(self):
         with self.assertRaises(ValueError):

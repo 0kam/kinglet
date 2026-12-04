@@ -5,8 +5,8 @@ kinglet demo
   Downloads three public 20-s recordings and the model, analyses them and checks the result.
 
 kinglet analyze
-  Writes one detections CSV (file, start_s, end_s, label, scientific_name, japanese_name, score;
-  + common_name when the species list has one) with every window x species whose score >= --min-score
+  Writes one detections CSV (file, start_s, end_s, label, scientific_name, japanese_name, score,
+  common_name) with every window x species whose score >= --min-score
   (at most --top-k per window), plus one row per sound group (human_voice, vehicle, ...) whose score
   passes that group's own operating threshold (groups without a calibrated threshold are skipped;
   see MODEL_CARD.md). --format birdnet, raven and audacity write species rows only, in the columns of
@@ -14,7 +14,9 @@ kinglet analyze
   of embeddings per audio file (t_start, embedding; L2-normalised) for downstream probes / similarity
   search. The model (--model s, xs or b) is downloaded on first use. Without --species every class
   the model knows is reported; --species takes JP, a CSV (scientific_name, + optional ebird_code,
-  common_name, japanese_name, vocab_index) or ebird:REGION (needs a free eBird API key).
+  common_name, japanese_name, vocab_index) or ebird:REGION (needs a free eBird API key). Common names
+  are English unless --names picks another language (e.g. ja; a separate CC BY-SA 4.0 file, downloaded on
+  first use); a common_name column of the species list is kept.
 
 kinglet download
   Downloads models ahead of time, for computers without an internet connection.
@@ -68,7 +70,7 @@ SCORE_TOL = 0.01  # scores may differ in the last digits between CPUs and onnxru
 FORMATS = ("kinglet", "birdnet", "raven", "audacity")
 TABLES = {"kinglet": "detections.csv", "birdnet": "detections.birdnet.csv"}  # one table for all files
 HEADERS = {
-    "kinglet": ["file", "start_s", "end_s", "label", "scientific_name", "japanese_name", "score"],
+    "kinglet": ["file", "start_s", "end_s", "label", "scientific_name", "japanese_name", "score", "common_name"],
     "birdnet": ["Start (s)", "End (s)", "Scientific name", "Common name", "Confidence", "File"],
     "raven": ["Selection", "View", "Channel", "Begin Time (s)", "End Time (s)", "Low Freq (Hz)", "High Freq (Hz)",
               "Species Code", "Scientific Name", "Common Name", "Confidence"],
@@ -117,15 +119,18 @@ def open_model(args, species_csv: Path) -> Kinglet:
         if args.species:
             sys.exit("--species and --pack exclude each other: a pack already holds its species list")
         model = fetch(f"kinglet-{args.model}-{MODEL_VERSION}.power.onnx") if args.model in TIERS else args.model
-        return Kinglet(model, args.pack, threads=args.threads)
+        try:
+            return Kinglet(model, args.pack, args.threads, args.names, args.names_file)
+        except ValueError as e:  # a language the names file lacks
+            sys.exit(str(e))
     if args.model not in TIERS:
         sys.exit(f"--model {args.model}: use s, xs or b, or give the pack of your model file with --pack")
     species = args.species
     if species and species.startswith("ebird:"):
         species = region_species(species.removeprefix("ebird:"), args.ebird_key, species_csv)
     try:
-        return load(args.model, species, threads=args.threads)
-    except ValueError as e:  # a species CSV without the needed column, or not UTF-8
+        return load(args.model, species, args.threads, args.names, args.names_file)
+    except ValueError as e:  # a species CSV without the needed column, or not UTF-8; a language the file lacks
         sys.exit(str(e))
 
 
@@ -165,14 +170,13 @@ def analyze(args) -> None:
     if not files:
         sys.exit("no audio files found")
     live_groups = {g: t for g, t in model.group_thresholds.items() if t is not None}
-    with_common = any(model.common_names)
     t0, audio_s, n_det, failed = time.time(), 0.0, 0, []
     with contextlib.ExitStack() as stack:
         writers = {}
         for fmt, path in tables.items():
             path.parent.mkdir(parents=True, exist_ok=True)
             writers[fmt] = csv.writer(stack.enter_context(path.open("w", newline="", encoding="utf-8")))
-            writers[fmt].writerow(HEADERS[fmt] + (["common_name"] if fmt == "kinglet" and with_common else []))
+            writers[fmt].writerow(HEADERS[fmt])
         for k, (path, name) in enumerate(files, 1):
             try:  # rows are written once the whole file has been read
                 res = model.analyze(path, args.hop, args.top_k, args.min_score)
@@ -184,8 +188,8 @@ def analyze(args) -> None:
             if "kinglet" in writers:
                 writers["kinglet"].writerows(
                     [name, f"{d['start_s']:.1f}", f"{d['end_s']:.1f}", d["label"], d["scientific_name"],
-                     d["japanese_name"], f"{d['score']:.4f}" if d["group"] else f"{d['score']:.3f}"]
-                    + ([d["common_name"]] if with_common else []) for d in res.detections)
+                     d["japanese_name"], f"{d['score']:.4f}" if d["group"] else f"{d['score']:.3f}", d["common_name"]]
+                    for d in res.detections)
             if "birdnet" in writers:
                 writers["birdnet"].writerows([f"{d['start_s']:.1f}", f"{d['end_s']:.1f}", d["scientific_name"],
                                               common(d), f"{d['score']:.4f}", str(path)] for d in species)
@@ -248,7 +252,6 @@ def download(args) -> None:
     for t in args.models or ["s"]:
         fetch(f"kinglet-{t}-{MODEL_VERSION}.power.onnx")
         fetch(f"kinglet-{t}-{MODEL_VERSION}.headpack.npz")
-    fetch(f"kinglet-{MODEL_VERSION}.species-jp.csv")
     print(f"models are in {cache_dir()} (set KINGLET_CACHE to use another folder)")
 
 
@@ -314,6 +317,10 @@ def main() -> None:
     an.add_argument("--threads", type=int, default=4)
     an.add_argument("--embeddings", type=Path, default=None, help="directory for per-file .npz embeddings")
     an.add_argument("--ebird-key", help="eBird API key for --species ebird:REGION (default: $EBIRD_API_KEY)")
+    an.add_argument("--names", default="en", metavar="LANG",
+                    help="language of the common names: en (default, comes with Kinglet) or e.g. ja, de, fr "
+                         "(from a separate CC BY-SA 4.0 file, downloaded on first use)")
+    an.add_argument("--names-file", type=Path, help="that file, if you have it locally (kinglet-names-v1.csv.gz)")
     an.set_defaults(fn=analyze)
 
     dl = sub.add_parser("download", help="download models ahead of time (for offline use)")
