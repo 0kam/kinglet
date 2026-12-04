@@ -150,6 +150,10 @@ class BuildPackRegion(unittest.TestCase):
                  calib_h=rng.normal(size=(40, 4)).astype(np.float32),
                  calib_is_holdout=np.arange(40) % 2 == 0, meta=json.dumps({}))
 
+    def hp(self) -> dict:
+        with np.load(self.headpack) as z:
+            return dict(z)
+
     def test_no_group_rows(self):
         out = self.tmp / "species_only.npz"
         pack.build_pack(self.headpack, [{"ebird_code": "aaa1", "scientific_name": "Aus bus"}], out, groups={})
@@ -180,7 +184,7 @@ class BuildPackRegion(unittest.TestCase):
         pack.build_pack(self.headpack, species, self.tmp / "exact.npz")
         run_cli("build-pack", "--headpack", str(self.headpack), "--species", str(self._csv(species)),
                 "--out", str(self.tmp / "compact.npz"), "--compact")
-        hp = np.load(self.headpack)
+        hp = self.hp()
         labels = [str(n) for n in hp["labels"]]
         h = 3 * np.random.default_rng(1).normal(size=(9, 4)).astype(np.float32)
         lg = h.astype(np.float64) @ hp["W"].astype(np.float64).T + hp["b"]
@@ -213,7 +217,8 @@ class BuildPackRegion(unittest.TestCase):
         # one class outside the pack: its logit is the exact out-of-pack logsumexp and is linear in the
         # feature, so an unpenalised ridge recovers it and the compact pack must give the exact scores
         groups = pack.default_groups()[0]
-        labels = [str(n) for n in np.load(self.headpack)["labels"]]
+        hp = self.hp()
+        labels = [str(n) for n in hp["labels"]]
         species = [{"ebird_code": "aaa1", "scientific_name": "Aus bus"},
                    {"ebird_code": "ddd1", "scientific_name": "Dus novus"}]  # "Genus zzz" stays out of the pack
         pack.build_pack(self.headpack, species, self.tmp / "exact.npz", groups=groups)
@@ -221,7 +226,6 @@ class BuildPackRegion(unittest.TestCase):
                                  ridge_lambda=0.0, compact=True)
         self.assertLess(report["prob_err_max"], 1e-5)
         p = pack.load_pack(self.tmp / "compact.npz")
-        hp = np.load(self.headpack)
         np.testing.assert_allclose(p["W"][-1], hp["W"][labels.index("Genus zzz")], atol=1e-4)
         np.testing.assert_array_equal(p["W"][0], hp["W"][labels.index("Aus bus")])  # listed rows are sliced
         self.assertEqual(p["b"][1], pack.DEAD_BIAS)  # unmatched species: dead row
@@ -238,7 +242,7 @@ class BuildPackRegion(unittest.TestCase):
         """species=None: every vocabulary class outside the sound groups, scored by the full softmax."""
         fields, report = pack.fold(self.headpack)
         groups = pack.default_groups()[0]
-        hp = np.load(self.headpack)
+        hp = self.hp()
         labels = [str(n) for n in hp["labels"]]
         members = {m for ms in groups.values() for m in ms}
         self.assertEqual([str(c) for c in fields["codes"][: fields["n_species"]]],

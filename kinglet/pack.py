@@ -49,7 +49,10 @@ def default_groups() -> tuple[dict[str, list[str]], dict[str, float | None]]:
 
 def load_pack(pack: str | Path | dict) -> dict:
     """A pack from its .npz file, or from the fields fold() returns."""
-    pack = dict(pack) if isinstance(pack, dict) else dict(np.load(pack, allow_pickle=False))
+    if not isinstance(pack, dict):
+        with np.load(pack, allow_pickle=False) as z:  # closed at once (Windows cannot delete an open file)
+            pack = dict(z)
+    pack = dict(pack)
     for k in ("groups", "group_thresholds", "meta"):
         pack[k] = json.loads(str(pack[k]))
     pack["n_species"] = int(pack["n_species"])
@@ -116,8 +119,10 @@ def fold(headpack: str | Path, species: list[dict] | None = None,
          ridge_lambda: float = RIDGE_LAMBDA, compact: bool = False) -> tuple[dict, dict]:
     """(pack fields, build report): the pack build_pack writes, in memory. species=None: every vocabulary
     class outside the sound groups, labelled by its name."""
-    hp = np.load(headpack, allow_pickle=False)
-    W, b, labels = hp["W"], hp["b"].astype(np.float32), hp["labels"]  # W stays fp16 in an exact pack
+    with np.load(headpack, allow_pickle=False) as hp:
+        W, b, labels = hp["W"], hp["b"].astype(np.float32), hp["labels"]  # W stays fp16 in an exact pack
+        hp_meta = json.loads(str(hp["meta"]))
+        calib = (hp["calib_h"], hp["calib_is_holdout"]) if compact else None
     lab_idx = {str(n): i for i, n in enumerate(labels)}
     if groups is None:
         groups, dft = default_groups()
@@ -154,7 +159,6 @@ def fold(headpack: str | Path, species: list[dict] | None = None,
               "japanese_name": np.array([r.get("japanese_name", "") for r in species]),
               "common_name": np.array([r.get("common_name", "") for r in species]),
               "groups": json.dumps(groups), "group_thresholds": json.dumps(group_thresholds)}
-    hp_meta = json.loads(str(hp["meta"]))
     if not compact:
         report = {"exact": True, "n_species": n_sp, "unmatched": unmatched, "n_group_rows": len(midx)}
         return dict(W=np.vstack([W, np.zeros((1, W.shape[1]), W.dtype)]),
@@ -164,8 +168,7 @@ def fold(headpack: str | Path, species: list[dict] | None = None,
 
     # exact out-of-pack logsumexp on the calibration features, chunked (W alone is ~40 MB)
     W = W.astype(np.float32)
-    h = hp["calib_h"].astype(np.float32)
-    is_ho = hp["calib_is_holdout"]
+    h, is_ho = calib[0].astype(np.float32), calib[1]
     cols = np.concatenate([np.where(vidx >= 0, vidx, 0), midx])
     z = np.empty(len(h), np.float32)
     p_in = np.empty((len(h), len(cols)), np.float32)  # exact folded probs for the report
