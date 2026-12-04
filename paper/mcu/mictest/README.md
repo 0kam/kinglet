@@ -31,6 +31,10 @@ resampled to `rate_hz`. The board's stored features are used only for bug check 
 2. Speaker level: play the pink noise (1:07 to 2:07 of the playlist) and set the volume clearly loud but
    comfortable (about 70 dB(A) at the recorders if a meter is at hand). Then stop, rewind and do not change
    the volume again.
+   The board's microphone clips on loud sound (talking next to it reached full scale). So check the level
+   once before the real run: power the board, play the first 2:20 (chirps, silence, noise, tone), unplug it
+   and read the card. Lower the volume and repeat until the clipped share is 0 and the peak is below -6 dBFS:
+   `python -c "import sys, numpy as np; from kinglet import boardlog; a = boardlog.read_wav(sys.argv[1])[1].astype(int); print('peak dBFS %.1f, clipped share %.2g' % (20 * np.log10(abs(a).max() / 32768), (abs(a) >= 32767).mean()))" /path/KLnnnn/A0000.WAV`
 3. Start the Song Meter recording. Power the board (USB power bank or charger) and wait 30 s.
 4. Play `playlist.wav` from the start to the end (52.4 min) without touching anything.
 5. Wait 10 s after the last chirps, stop the Song Meter, then unplug the board.
