@@ -7,3 +7,4 @@ release_assets/
 paper/_work/
 paper/config.yaml
 build/
+paper/data_prep/species/species_list.csv

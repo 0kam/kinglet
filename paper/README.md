@@ -73,7 +73,11 @@ scripts from `paper/` (`python <folder>/<script>.py`); shell drivers find `paper
 
 The steps in order; each folder's scripts describe their arguments in their docstrings.
 
-1. **Data preparation** (`data_prep/`): build the species list and select the 317 Japanese training species;
+1. **Data preparation** (`data_prep/`): build the species list and select the 317 Japanese training species
+   (`data_prep/species/build_species_list.py` writes `species_list.csv` from your own copies of the
+   Check-list of Japanese Birds, 8th edition, the eBird/Clements taxonomy and the BirdNET V2.4 labels; the
+   file is not redistributed here: the checklist states no terms for redistribution, the eBird/Clements terms
+   are non-commercial and the BirdNET V2.4 labels are CC BY-NC-SA);
    collect the Japanese recordings (xeno-canto, iNaturalist, Macaulay Library); prepare the BirdSet training
    (XCM, XCL) and test sets, WABAD and the non-bird datasets.
 2. **Teacher outputs** (`teacher/`): run Perch 2.0 on the training windows (embeddings, full-vocabulary
