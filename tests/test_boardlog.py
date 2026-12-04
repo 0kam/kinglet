@@ -54,7 +54,7 @@ class ReadBackTest(unittest.TestCase):
             np.testing.assert_array_equal(log["feature"], feats[keep])
             self.assertEqual(log["feature"].dtype, np.int8)
             np.testing.assert_allclose(log["offset_s"], np.array([xfers[i] for i in keep]) * XFER / RATE)
-            self.assertEqual(log["skipped"], {"bad_records": 1, "truncated_bytes": 500})
+            self.assertEqual(log["skipped"], {"bad_records": 1, "truncated_bytes": 500, "short_files": 0})
             self.assertAlmostEqual(log["scale"], SCALE, places=9)
             self.assertEqual((log["zero_point"], log["header"]["model"]), (ZP, "kinglet-xs_pub-jp-int8"))
             # START.TXT time 06:00 JST = 21:00 UTC the day before; window 0 starts 12 x 0.2048 s later
@@ -68,9 +68,45 @@ class ReadBackTest(unittest.TestCase):
             (s / "F0002.BIN").write_bytes(header_bytes(2))
             self.assertEqual(len(boardlog.read(s)["window"]), 5)
 
+            # files the board leaves when the card fails while a chunk is opened: a short header (card
+            # full) and an empty last chunk (CSV open failed); skipped and counted, never fatal
             (s / "F0003.BIN").write_bytes(header_bytes(3, b"")[:100])
-            with self.assertRaises(ValueError):
-                boardlog.read(s)
+            (s / "F0004.BIN").write_bytes(b"")
+            log = boardlog.read(s)
+            self.assertEqual(len(log["window"]), 5)
+            self.assertEqual(log["skipped"], {"bad_records": 1, "truncated_bytes": 500, "short_files": 2})
+            empty = boardlog.read(s / "F0004.BIN")
+            self.assertEqual((empty["feature"].shape, empty["header"]), ((0, 1280), None))
+
+    def test_chunk_order_is_numeric_and_case_insensitive(self):
+        rng = np.random.default_rng(1)
+        with tempfile.TemporaryDirectory() as d:
+            s = Path(d)
+            for chunk, name in ((10000, "F10000.BIN"), (2, "f0002.bin"), (9999, "F9999.BIN")):
+                feature = rng.integers(-128, 128, 1280)
+                (s / name).write_bytes(header_bytes(chunk) + record_bytes(chunk, chunk, feature))
+            np.testing.assert_array_equal(boardlog.read(s)["window"], [2, 9999, 10000])
+
+    def test_start_time_forms(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "F0000.BIN"
+            for text in (b"2026-12-04T21:00:00Z", "\ufeff2026-12-05T06:00:00+09:00 ".encode()):
+                f.write_bytes(header_bytes(0, text) + record_bytes(0, 0, np.zeros(1280)))
+                self.assertEqual(boardlog.read(f)["time"][0], np.datetime64("2026-12-04T21:00:00.000"))
+            f.write_bytes(header_bytes(0, b"5 Dec 6am") + record_bytes(0, 0, np.zeros(1280)))
+            with self.assertWarns(UserWarning):
+                self.assertIsNone(boardlog.read(f)["time"])
+
+    def test_wav_length_from_file_size(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "A0000.WAV"
+            pcm = np.arange(-5, 7, dtype="<i2")
+            # header as the board leaves it after a power cut: sizes still 0
+            f.write_bytes(struct.pack("<4sI8sIHHIIHH4sI", b"RIFF", 36, b"WAVEfmt ", 16, 1, 1, 31250, 62500, 2,
+                                      16, b"data", 0) + pcm.tobytes() + b"\x01")  # and half a sample
+            rate, x = boardlog.read_wav(f)
+            self.assertEqual(rate, 31250)
+            np.testing.assert_array_equal(x, pcm)
 
 
 C_TYPES = {"char": "S", "int8_t": "i1", "uint16_t": "<u2", "int32_t": "<i4", "uint32_t": "<u4", "float": "<f4"}
@@ -136,7 +172,7 @@ int main(int argc, char **argv) {
                             str(FIRMWARE_H.parent), str(d / "w.c"), "-o", str(d / "w")], check=True)
             subprocess.run([str(d / "w"), str(d / "F0000.BIN")], check=True)
             log = boardlog.read(d / "F0000.BIN")
-        self.assertEqual(log["skipped"], {"bad_records": 0, "truncated_bytes": 0})
+        self.assertEqual(log["skipped"], {"bad_records": 0, "truncated_bytes": 0, "short_files": 0})
         np.testing.assert_array_equal(log["window"], [0, 1, 2])
         np.testing.assert_array_equal(log["first_xfer"], [100, 125, 150])
         expect = ((np.arange(1280)[None] * 7 + np.arange(3)[:, None]) & 0xFF).astype(np.uint8).view(np.int8)
