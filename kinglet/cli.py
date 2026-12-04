@@ -19,6 +19,9 @@ kinglet analyze
 kinglet download
   Downloads models ahead of time, for computers without an internet connection.
 
+kinglet export-perch
+  Writes one ONNX file with the inputs and outputs of the community Perch 2.0 ONNX, for Perch-Hoplite.
+
 kinglet build-pack
   Folds the full-vocabulary head (the .headpack.npz release asset) onto your species list, as a
   file: a CSV (see above) or an eBird region code (--region; needs a free eBird API key, writes
@@ -42,6 +45,7 @@ import os
 import sys
 import time
 import urllib.error
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -204,7 +208,9 @@ def demo(args) -> None:
     detections the release produced (demo/expected_detections.csv)."""
     files = {Path(n).name: _download(f"{DEMO_URL}/{n}", cache_dir() / "demo" / Path(n).name, h)
              for n, h in DEMO_FILES.items()}
-    model = load("s", species=files["regionlist_de.csv"], threads=args.threads)
+    with warnings.catch_warnings():  # the German list holds one species the vocabulary lacks (macbus1)
+        warnings.simplefilter("ignore")
+        model = load("s", species=files["regionlist_de.csv"], threads=args.threads)
     with files["expected_detections.csv"].open(encoding="utf-8") as f:
         expected = {tuple(r[:4]): float(r[6]) for r in list(csv.reader(f))[1:]}
     got = {}
@@ -227,6 +233,17 @@ def download(args) -> None:
         fetch(f"kinglet-{t}-{MODEL_VERSION}.headpack.npz")
     fetch(f"kinglet-{MODEL_VERSION}.species-jp.csv")
     print(f"models are in {cache_dir()} (set KINGLET_CACHE to use another folder)")
+
+
+def export(args) -> None:
+    from .perch import export_perch
+
+    try:
+        labels = export_perch(fetch(f"kinglet-{args.model}-{MODEL_VERSION}.onnx"),
+                              fetch(f"kinglet-{args.model}-{MODEL_VERSION}.headpack.npz"), args.out)
+    except ImportError as e:  # onnx not installed
+        sys.exit(str(e))
+    print(f"wrote {args.out} and {labels}")
 
 
 def build(args) -> None:
@@ -280,6 +297,11 @@ def main() -> None:
     dl.add_argument("models", nargs="*", choices=TIERS, default=["s"], help="s, xs and/or b (default: s)")
     dl.set_defaults(fn=download)
 
+    ex = sub.add_parser("export-perch", help="write the model in the layout of the Perch 2.0 ONNX (for Perch-Hoplite)")
+    ex.add_argument("--model", choices=TIERS, default="s", help="s (default), xs or b")
+    ex.add_argument("--out", type=Path, required=True, help="output .onnx (the class list goes next to it)")
+    ex.set_defaults(fn=export)
+
     bp = sub.add_parser("build-pack", help="fold the full-vocabulary head onto a species list (a file)")
     bp.add_argument("--headpack", type=Path, required=True, help=".headpack.npz release asset")
     src = bp.add_mutually_exclusive_group(required=True)
@@ -295,6 +317,7 @@ def main() -> None:
     bp.set_defaults(fn=build)
 
     args = ap.parse_args()
+    warnings.formatwarning = lambda message, *_, **__: f"WARNING: {message}\n"  # no source line for users
     try:
         args.fn(args)
     except FileNotFoundError as e:  # a missing model, pack, list or ffmpeg: one line, not a traceback
