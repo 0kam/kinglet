@@ -2,7 +2,8 @@
 /* Grove Vision AI V2 bird classifier: PDM mic (measured 31,250 Hz) -> 160,000-sample windows -> Kinglet XS.
  * Based on the SDK kws_pdm_record scenario app (PDM DMA ring + TFLM/Ethos-U55; MIT licence, Himax).
  * On boot it runs a golden check: the LCG golden window through the full on-device
- * pipeline must reproduce the host int8 probs (bird_golden_probs, mel_assets.c). */
+ * pipeline must reproduce the host int8 probs (bird_golden_probs, mel_assets.c).
+ * Every window's int8 feature is appended to the microSD card if one is present (bird_sdlog.c). */
 
 #include <stdio.h>
 #include <stdbool.h>
@@ -27,13 +28,23 @@
 #include "cvapp_bird.h"
 #include "common_config.h"
 #include "mel_assets.h"
+#include "bird_sdlog.h"
 
 /* DMA block limit is <8192 bytes. One lli transfer = 2 blocks = 6400 samples = 0.2048 s at
- * the measured 31250 Hz; ring of 10 buffers = 2 s slack (inference takes ~0.47 s = 2 transfers). */
+ * the measured 31250 Hz; ring of 10 buffers = 2 s slack (inference takes ~0.47 s = 2 transfers,
+ * the rest is left for the card write). */
 #define BLK_BYTES    6400 /* not 8000: the DMA rounds blocks up to 8192 B (measured), 6400 stays exact */
 #define BLK_NUM      2
 #define XFER_SAMPLES (BLK_NUM * BLK_BYTES / 2) /* 6400 samples = 0.2 s */
+/* 1: also store each window's raw 16-bit audio on the card (`make BIRD_SD_AUDIO=1`). */
+#ifndef BIRD_SD_AUDIO
+#define BIRD_SD_AUDIO 0
+#endif
+#if BIRD_SD_AUDIO
+#define NUM_BUFF     20 /* 4.1 s of slack for the 320 KB audio write per window */
+#else
 #define NUM_BUFF     10
+#endif
 #define WIN_SAMPLES  160000
 #define XFERS_PER_WIN (WIN_SAMPLES / XFER_SAMPLES) /* 25 */
 
@@ -93,7 +104,7 @@ static void app_pdm_setting(void)
 /* Boot-time rate check of the ACTIVE config: time 5 DMA transfers (32000 samples).
  * The driver's real output rate does not follow the SDK comments (FREQ_32K + OSR 6 measured
  * 64 kHz), and re-initing the driver per combo hangs, so measure once with the real config. */
-static void measure_pdm_rate(uint32_t freq)
+static uint32_t measure_pdm_rate(uint32_t freq)
 {
     xfers_done = 0;
     hx_drv_pdm_dma_lli_transfer((void *)audio_buf[0], BLK_NUM, BLK_BYTES, 0);
@@ -104,8 +115,10 @@ static void measure_pdm_rate(uint32_t freq)
     SystemGetTick(&t2, &l2);
     uint32_t cyc = (l2 - l1) * CPU_CLK + (t1 - t2);
     uint32_t us = cyc / (freq / 1000000);
+    const uint32_t rate = (uint32_t)((uint64_t)5 * XFER_SAMPLES * 1000000 / us);
     xprintf("[rate] %d samples in %u us -> %u Hz\n", 5 * XFER_SAMPLES, (unsigned)us,
-            (unsigned)((uint64_t)5 * XFER_SAMPLES * 1000000 / us));
+            (unsigned)rate);
+    return rate;
 }
 
 static void print_result(const char *tag, const bird_result_t *r, uint32_t freq)
@@ -245,7 +258,7 @@ int bird_pdm_app(void)
 #endif
     hx_drv_swreg_aon_get_pllfreq(&freq);
 
-    measure_pdm_rate(freq);
+    const uint32_t rate = measure_pdm_rate(freq);
     if (cv_bird_init(true, true, BIRD_FLASH_ADDR) != 0) {
         xprintf("cv_bird_init failed\n");
         return -1;
@@ -253,12 +266,14 @@ int bird_pdm_app(void)
 
     /* golden twice: the first run includes cold caches */
     golden_check(freq);
-    if (golden_check(freq) != 0)
+    const int golden_ok = golden_check(freq) == 0;
+    if (!golden_ok)
         xprintf("golden check FAILED - results below are not trustworthy\n");
 #if BIRD_PCM_TEST
     pcm_test_loop(); /* does not return; the PDM chain keeps running but is not read */
 #endif
 
+    bird_sdlog_init(freq, rate, XFER_SAMPLES, WIN_SAMPLES, golden_ok);
     xprintf("bird_pdm: recording 5 s windows\n");
     /* the DMA chain is already running (started by measure_pdm_rate, self-chained in the rx cb) */
 
@@ -303,6 +318,8 @@ int bird_pdm_app(void)
                     xprintf("\n");
                 }
 #endif
+                /* the window's 25 transfers are consumed - 25 .. consumed - 1 */
+                bird_sdlog_window(win_no - 1, consumed - XFERS_PER_WIN, window_buf);
             }
         }
     }

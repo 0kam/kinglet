@@ -14,6 +14,10 @@ APPL_DEFINES += -DDBG_MORE
 ifeq ($(BIRD_PCM_TEST),1)
 APPL_DEFINES += -DBIRD_PCM_TEST=1
 endif
+# `make BIRD_SD_AUDIO=1`: also store each window's raw audio on the microSD card (bird_sdlog.c)
+ifeq ($(BIRD_SD_AUDIO),1)
+APPL_DEFINES += -DBIRD_SD_AUDIO=1
+endif
 
 LIB_SEL = pwrmgmt sensordp tflmtag2209_u55tag2205 spi_ptl spi_eeprom hxevent cmsis_dsp
 override LIB_CMSIS_NN_ENALBE := 1
@@ -22,7 +26,8 @@ override LIB_CMSIS_NN_VERSION := 0
 FATFS_PORT_LIST = mmc_spi
 CMSIS_DRIVERS_LIST = SPI
 
-MID_SEL =
+# microSD card: FatFs over SPI (as the SDK's pdm_record app)
+MID_SEL = fatfs
 
 override OS_SEL:=
 override TRUSTZONE := y
