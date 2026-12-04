@@ -148,7 +148,8 @@ def common_names(lang: str = "en", path: str | Path | None = None) -> tuple[dict
     the package. Other languages (ja, de, fr, ...) come from the multilingual file: `path`, else NAMES_FILE in
     cache_dir(), downloaded on first use; where it has no name for a class, the English name is kept. If the
     file cannot be had, warns in one line and returns English. Raises ValueError for a language it lacks."""
-    with gzip.open(resources.files("kinglet").joinpath("names_en.csv.gz").open("rb"), "rt", encoding="utf-8") as f:
+    with resources.files("kinglet").joinpath("names_en.csv.gz").open("rb") as raw, \
+            gzip.open(raw, "rt", encoding="utf-8") as f:  # gzip does not close a file object it was given
         by_index, by_label = _read_names(f, "common_name")
     if lang == "en":
         return by_index, by_label
