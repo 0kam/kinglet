@@ -58,11 +58,22 @@ def load_pack(path: str | Path) -> dict:
 
 
 def read_species_csv(path: str | Path) -> list[dict]:
-    """Rows need ebird_code + scientific_name (+ optional japanese_name, vocab_index).
-    vocab_index pins the Perch vocabulary row exactly; otherwise scientific_name is matched
-    against the vocabulary (exact match only — synonyms become dead rows, listed in the report)."""
-    with Path(path).open() as f:
-        return list(csv.DictReader(f))
+    """Rows need scientific_name (+ optional ebird_code, japanese_name, vocab_index); a row without an
+    ebird_code is labelled by its scientific name. vocab_index pins the Perch vocabulary row exactly;
+    otherwise scientific_name is matched against the vocabulary (exact match only — synonyms become dead
+    rows, listed in the report). The file is read as UTF-8, with or without the byte-order mark Excel writes."""
+    try:
+        with Path(path).open(encoding="utf-8-sig", newline="") as f:
+            reader = csv.DictReader(f)
+            rows = list(reader)
+    except UnicodeDecodeError:
+        raise ValueError(f"{path} is not UTF-8 text: save it as 'CSV UTF-8'") from None
+    if "scientific_name" not in (reader.fieldnames or []):
+        raise ValueError(f"{path}: a species list needs a scientific_name column "
+                         f"(found: {', '.join(reader.fieldnames or []) or 'no header'})")
+    for r in rows:
+        r["ebird_code"] = r.get("ebird_code") or r["scientific_name"]
+    return rows
 
 
 def _ebird_get(path: str, key: str):
@@ -102,13 +113,11 @@ def build_pack(headpack: str | Path, species: list[dict], out: str | Path,
 
     vidx, unmatched = [], []
     for r in species:
-        if r.get("vocab_index") not in (None, ""):
-            vidx.append(int(r["vocab_index"]))
-        else:
-            i = lab_idx.get(r["scientific_name"], -1)
-            vidx.append(i)
-            if i < 0:
-                unmatched.append(r["ebird_code"])
+        vi = r.get("vocab_index")
+        i = int(vi) if vi not in (None, "") else lab_idx.get(r["scientific_name"], -1)
+        vidx.append(i)
+        if i < 0:  # vocab_index -1 marks a species the vocabulary lacks
+            unmatched.append(r["ebird_code"])
     vidx = np.array(vidx)
     members = [m for ms in groups.values() for m in ms]
     assert len(set(members)) == len(members), "a class may belong to one group only"

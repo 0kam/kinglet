@@ -110,6 +110,31 @@ class CompactPackScores(unittest.TestCase):
         self.assertEqual(m.groups, {"human_voice": 0.1})
 
 
+class SpeciesCsv(unittest.TestCase):
+    def setUp(self):
+        td = tempfile.TemporaryDirectory()
+        self.addCleanup(td.cleanup)
+        self.path = Path(td.name) / "species.csv"
+
+    def test_excel_utf8_with_scientific_names_only(self):
+        """Excel's 'CSV UTF-8' starts with a byte-order mark; a list may carry scientific names only."""
+        self.path.write_bytes("scientific_name,japanese_name\nAus bus,ウグイス\n".encode("utf-8-sig"))
+        self.assertEqual(pack.read_species_csv(self.path),
+                         [{"scientific_name": "Aus bus", "japanese_name": "ウグイス", "ebird_code": "Aus bus"}])
+
+    def test_missing_column(self):
+        self.path.write_text("species,code\nAus bus,aaa1\n", encoding="utf-8")
+        with self.assertRaises(ValueError) as cm:
+            pack.read_species_csv(self.path)
+        self.assertIn("needs a scientific_name column (found: species, code)", str(cm.exception))
+
+    def test_not_utf8(self):
+        self.path.write_bytes("scientific_name,japanese_name\nAus bus,ウグイス\n".encode("cp932"))
+        with self.assertRaises(ValueError) as cm:
+            pack.read_species_csv(self.path)
+        self.assertIn("save it as 'CSV UTF-8'", str(cm.exception))
+
+
 class BuildPackRegion(unittest.TestCase):
     def setUp(self):
         td = tempfile.TemporaryDirectory()
@@ -207,6 +232,12 @@ class BuildPackRegion(unittest.TestCase):
         self.assertTrue((s_compact[:, 1] == 0).all())
         for g in groups:
             np.testing.assert_allclose(g_compact[g], g_exact[g], atol=1e-5)
+
+    def test_vocab_index_minus_one_is_reported(self):
+        species = [{"ebird_code": "aaa1", "scientific_name": "Aus bus", "vocab_index": "0"},
+                   {"ebird_code": "macbus1", "scientific_name": "Aus bus", "vocab_index": "-1"}]
+        report = pack.build_pack(self.headpack, species, self.tmp / "p.npz")
+        self.assertEqual(report["unmatched"], ["macbus1"])
 
     def test_missing_key(self):
         env = {k: v for k, v in os.environ.items() if k != "EBIRD_API_KEY"}
