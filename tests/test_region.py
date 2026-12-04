@@ -18,6 +18,7 @@ import numpy as np
 from kinglet import Kinglet, cli, pack
 
 KEY = "secret-ebird-key"
+TOY = Path(__file__)  # stands for a model file: the ONNX Runtime session is mocked
 TAXA = {
     "aaa1": {"speciesCode": "aaa1", "sciName": "Aus bus", "category": "species"},
     "ccc1": {"speciesCode": "ccc1", "sciName": "Cus novus", "category": "species"},  # not in vocab
@@ -102,7 +103,7 @@ class CompactPackScores(unittest.TestCase):
                      groups=json.dumps({"human_voice": ["Speech"]}), group_thresholds=json.dumps({"human_voice": 0.1}),
                      meta="{}")
             with mock.patch("onnxruntime.InferenceSession", FeatureSession):
-                m = Kinglet("toy.onnx", path)
+                m = Kinglet(TOY, path)
         _, scores, groups = m.run(np.array([[1, 0], [0, 1]], np.float32))
         np.testing.assert_allclose(scores, [[2 / 8, 1 / 8], [1 / 4, 1 / 4]], rtol=1e-6)
         np.testing.assert_allclose(groups["human_voice"], [1 / 8, 1 / 4], rtol=1e-6)
@@ -186,7 +187,7 @@ class BuildPackRegion(unittest.TestCase):
         ref = np.exp(lg - lg.max(1, keepdims=True))
         ref /= ref.sum(1, keepdims=True)
         with mock.patch("onnxruntime.InferenceSession", FeatureSession):
-            exact, compact = Kinglet("toy.onnx", self.tmp / "exact.npz"), Kinglet("toy.onnx", self.tmp / "compact.npz")
+            exact, compact = Kinglet(TOY, self.tmp / "exact.npz"), Kinglet(TOY, self.tmp / "compact.npz")
         _, scores, groups = exact.run(h)
         np.testing.assert_allclose(scores[:, 1], ref[:, labels.index("Aus bus")], rtol=1e-5, atol=1e-9)
         self.assertTrue((scores[:, [0, 2]] == 0).all())
@@ -226,12 +227,39 @@ class BuildPackRegion(unittest.TestCase):
         self.assertEqual(p["b"][1], pack.DEAD_BIAS)  # unmatched species: dead row
         h = 3 * np.random.default_rng(2).normal(size=(9, 4)).astype(np.float32)
         with mock.patch("onnxruntime.InferenceSession", FeatureSession):
-            exact, compact = Kinglet("toy.onnx", self.tmp / "exact.npz"), Kinglet("toy.onnx", self.tmp / "compact.npz")
+            exact, compact = Kinglet(TOY, self.tmp / "exact.npz"), Kinglet(TOY, self.tmp / "compact.npz")
         (_, s_exact, g_exact), (_, s_compact, g_compact) = exact.run(h), compact.run(h)
         np.testing.assert_allclose(s_compact, s_exact, atol=1e-5)
         self.assertTrue((s_compact[:, 1] == 0).all())
         for g in groups:
             np.testing.assert_allclose(g_compact[g], g_exact[g], atol=1e-5)
+
+    def test_all_classes_without_a_list(self):
+        """species=None: every vocabulary class outside the sound groups, scored by the full softmax."""
+        fields, report = pack.fold(self.headpack)
+        groups = pack.default_groups()[0]
+        hp = np.load(self.headpack)
+        labels = [str(n) for n in hp["labels"]]
+        members = {m for ms in groups.values() for m in ms}
+        self.assertEqual([str(c) for c in fields["codes"][: fields["n_species"]]],
+                         [n for n in labels if n not in members])
+        self.assertEqual(report["unmatched"], [])
+        h = 3 * np.random.default_rng(3).normal(size=(5, 4)).astype(np.float32)
+        lg = h.astype(np.float64) @ hp["W"].astype(np.float64).T + hp["b"]
+        ref = np.exp(lg - lg.max(1, keepdims=True))
+        ref /= ref.sum(1, keepdims=True)
+        with mock.patch("onnxruntime.InferenceSession", FeatureSession):
+            m = Kinglet(TOY, fields)
+        _, scores, _ = m.run(h)
+        np.testing.assert_allclose(scores, ref[:, [labels.index(n) for n in ("Aus bus", "Genus zzz")]],
+                                   rtol=1e-5, atol=1e-9)
+        self.assertEqual(m.classes[0], ("Aus bus", "Aus bus", ""))
+
+    def test_common_name_is_kept(self):
+        with mock.patch("onnxruntime.InferenceSession", FeatureSession):
+            m = Kinglet(TOY, pack.fold(self.headpack, [{"ebird_code": "aaa1", "scientific_name": "Aus bus",
+                                                        "common_name": "Common Aus"}])[0])
+        self.assertEqual(m.common_names, ["Common Aus"])
 
     def test_vocab_index_minus_one_is_reported(self):
         species = [{"ebird_code": "aaa1", "scientific_name": "Aus bus", "vocab_index": "0"},

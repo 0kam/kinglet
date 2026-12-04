@@ -1,5 +1,8 @@
 # Written with Claude (Anthropic) under the author's direction; see README.md (Tests and demonstration data).
-"""kinglet CLI: analyze audio on a laptop CPU; build regional head packs.
+"""kinglet CLI: find bird species and other sounds in audio recordings on a laptop CPU.
+
+kinglet demo
+  Downloads three public 20-s recordings and the model, analyses them and checks the result.
 
 kinglet analyze
   Writes one detections CSV (file, start_s, end_s, label, scientific_name, japanese_name, score)
@@ -7,16 +10,22 @@ kinglet analyze
   (human_voice, vehicle, ...) whose score passes that group's own operating threshold
   (groups without a calibrated threshold are skipped; see MODEL_CARD.md). Optionally one .npz
   of embeddings per audio file (t_start, embedding; L2-normalised) for downstream probes / similarity
-  search.
+  search. The model (--model s, xs or b) is downloaded on first use. Without --species every class
+  the model knows is reported; --species takes JP, a CSV (scientific_name, + optional ebird_code,
+  common_name, japanese_name, vocab_index) or ebird:REGION (needs a free eBird API key).
+
+kinglet download
+  Downloads models ahead of time, for computers without an internet connection.
 
 kinglet build-pack
-  Folds the full-vocabulary head (the .headpack.npz release asset) onto your species list:
-  a CSV with columns ebird_code, scientific_name (+ optional japanese_name, vocab_index), or
-  an eBird region code (--region; needs a free eBird API key, writes <out>.species.csv too).
-  The default pack is exact (full 14,795-way softmax read at your species); --compact writes the
-  ~2 MB approximate pack for microcontrollers / low-memory use.
+  Folds the full-vocabulary head (the .headpack.npz release asset) onto your species list, as a
+  file: a CSV (see above) or an eBird region code (--region; needs a free eBird API key, writes
+  <out>.species.csv too). The default pack is exact (full 14,795-way softmax read at your species);
+  --compact writes the ~2 MB approximate pack for microcontrollers / low-memory use.
 
 Usage:
+  kinglet demo
+  kinglet analyze recordings/ --species JP --out detections.csv
   kinglet analyze recordings/ --model kinglet-s.onnx --pack kinglet-s.pack-jp.npz --out det.csv
   kinglet build-pack --headpack kinglet-s.headpack.npz --species my_region.csv --out pack_my.npz
   kinglet build-pack --headpack kinglet-s.headpack.npz --region US-CA --out pack_us-ca.npz
@@ -33,10 +42,20 @@ from pathlib import Path
 
 import numpy as np
 
-from . import Kinglet, __version__, stream
+from . import MODEL_VERSION, TIERS, Kinglet, __version__, _download, cache_dir, fetch, load
 from .pack import build_pack, fetch_region_species, read_species_csv
 
 AUDIO_EXTS = {".wav", ".flac", ".mp3", ".ogg", ".m4a", ".wma", ".aac", ".opus"}
+# the demonstration files, at a fixed commit of the repository (the recordings are CC BY-NC: not in the package)
+DEMO_URL = "https://raw.githubusercontent.com/0kam/kinglet/5adadc7049c8669425bce15311bce44fd5773036"
+DEMO_FILES = {
+    "demo/audio/BIAL_20210420_071504_0-20s.flac": "97a6f6c8a346eade4c9ea6f1bb2148334aacc313549c6e02499eb5f037982ca9",
+    "demo/audio/SCHF_20230422_045610_0-20s.flac": "4154b1a7d08de0f987e8715902db9be7049970f608b0123e7e51ec06673391af",
+    "demo/audio/SCHG_20160501_034000_0-20s.flac": "5bc9b7be227252849d5c3b94c6851d25eff6fd651fa7c9d5610538659fb16e17",
+    "demo/expected_detections.csv": "895fa945f175bd998a19ae2aacaca241ec290445747828c5b4ef2ba08a24aec0",
+    "paper/results/regionlist_de.csv": "4fd1643e15f68f0b7993666145235a7209e44796ed5a8756fcbea650338b88eb",
+}
+SCORE_TOL = 0.01  # scores may differ in the last digits between CPUs and onnxruntime builds
 
 
 def gather(paths: list[Path]) -> list[tuple[Path, str]]:
@@ -49,71 +68,115 @@ def gather(paths: list[Path]) -> list[tuple[Path, str]]:
     return [(f, Path(os.path.relpath(f, base)).as_posix()) for f in files]
 
 
+def region_species(region: str, key: str | None, save: Path) -> list[dict]:
+    """The eBird species list of a region, also saved as a CSV to edit and reuse with --species."""
+    key = key or os.environ.get("EBIRD_API_KEY")
+    if not key:
+        sys.exit("an eBird region needs an eBird API key: pass --ebird-key or set EBIRD_API_KEY "
+                 "(free key: https://ebird.org/api/keygen)")
+    try:
+        species = fetch_region_species(region, key)
+    except urllib.error.URLError as e:  # HTTPError included; neither message carries the key
+        sys.exit(f"eBird API error for region {region}: {e}")
+    if not species:
+        sys.exit(f"eBird returned no species for region {region} (check the region code)")
+    save.parent.mkdir(parents=True, exist_ok=True)
+    with save.open("w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, ["ebird_code", "scientific_name"])
+        w.writeheader()
+        w.writerows(species)
+    print(f"{len(species)} species in {region} -> {save} (edit and rerun with --species)")
+    return species
+
+
+def open_model(args, species_csv: Path) -> Kinglet:
+    """--model s|xs|b (downloaded) with --species, or v0.4 style: --model FILE --pack FILE."""
+    if args.pack:
+        if args.species:
+            sys.exit("--species and --pack exclude each other: a pack already holds its species list")
+        model = fetch(f"kinglet-{args.model}-{MODEL_VERSION}.power.onnx") if args.model in TIERS else args.model
+        return Kinglet(model, args.pack, threads=args.threads)
+    if args.model not in TIERS:
+        sys.exit(f"--model {args.model}: use s, xs or b, or give the pack of your model file with --pack")
+    species = args.species
+    if species and species.startswith("ebird:"):
+        species = region_species(species.removeprefix("ebird:"), args.ebird_key, species_csv)
+    try:
+        return load(args.model, species, threads=args.threads)
+    except ValueError as e:  # a species CSV without the needed column, or not UTF-8
+        sys.exit(str(e))
+
+
 def analyze(args) -> None:
-    model = Kinglet(args.model, args.pack, threads=args.threads)
+    out = args.out
+    model = open_model(args, out.with_suffix(".species.csv"))
     files = gather(args.audio)
     if not files:
         sys.exit("no audio files found")
-    live_groups = {g: t for g, t in model.groups.items() if t is not None}
+    live_groups = {g: t for g, t in model.group_thresholds.items() if t is not None}
     t0, audio_s, n_det, failed = time.time(), 0.0, 0, []
-    with args.out.open("w", newline="", encoding="utf-8") as f:
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with out.open("w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         w.writerow(["file", "start_s", "end_s", "label", "scientific_name", "japanese_name", "score"])
         for k, (path, name) in enumerate(files, 1):
             try:  # rows are written once the whole file has been read
-                blocks = [(st, *model.run(wins)) for st, wins in stream(path, args.hop)]
+                res = model.analyze(path, args.hop, args.top_k, args.min_score)
             except RuntimeError as e:  # unreadable file: skip it, list it at the end
                 failed.append(name)
                 print(f"[{k}/{len(files)}] {name}: skipped ({e})", file=sys.stderr, flush=True)
                 continue
-            starts, emb, scores = (np.concatenate([b[i] for b in blocks]) for i in range(3))
-            gscores = {g: np.concatenate([b[3][g] for b in blocks]) for g in live_groups}
-            audio_s += starts[-1] + 5.0
-            top = np.argsort(-scores, axis=1)[:, : args.top_k]
-            for i, row in enumerate(top):
-                for j in row:
-                    if scores[i, j] < args.min_score:
-                        break
-                    code, sci, ja = model.classes[j]
-                    w.writerow([name, f"{starts[i]:.1f}", f"{starts[i] + 5.0:.1f}", code, sci,
-                                ja, f"{scores[i, j]:.3f}"])
-                    n_det += 1
-                for g, thr in live_groups.items():
-                    if gscores[g][i] >= thr:
-                        w.writerow([name, f"{starts[i]:.1f}", f"{starts[i] + 5.0:.1f}", g, "",
-                                    "", f"{gscores[g][i]:.4f}"])
-                        n_det += 1
+            for d in res.detections:
+                w.writerow([name, f"{d['start_s']:.1f}", f"{d['end_s']:.1f}", d["label"], d["scientific_name"],
+                            d["japanese_name"], f"{d['score']:.4f}" if d["group"] else f"{d['score']:.3f}"])
+            n_det += len(res.detections)
             if args.embeddings:
                 npz = args.embeddings / (name + ".npz")
                 npz.parent.mkdir(parents=True, exist_ok=True)
-                np.savez(npz, t_start=starts, embedding=emb.astype(np.float16))
+                np.savez(npz, t_start=res.starts, embedding=res.embeddings.astype(np.float16))
+            audio_s += res.starts[-1] + 5.0
             el = time.time() - t0
-            print(f"[{k}/{len(files)}] {name}: {len(starts)} windows | total {audio_s / 3600:.2f} h "
+            print(f"[{k}/{len(files)}] {name}: {len(res.starts)} windows | total {audio_s / 3600:.2f} h "
                   f"in {el:.0f} s ({audio_s / max(el, 1e-9):.0f}x realtime)", flush=True)
     print(f"{n_det} rows (species top {args.top_k}/window >= {args.min_score}; groups: "
-          f"{', '.join(f'{g} >= {t}' for g, t in live_groups.items()) or 'none'}) -> {args.out}")
+          f"{', '.join(f'{g} >= {t}' for g, t in live_groups.items()) or 'none'}) -> {out}")
     if failed:
         sys.exit(f"{len(failed)} of {len(files)} files could not be read and were skipped:\n  " + "\n  ".join(failed))
 
 
+def demo(args) -> None:
+    """Analyse the three demonstration recordings with Kinglet-S and the German list; compare with the
+    detections the release produced (demo/expected_detections.csv)."""
+    files = {Path(n).name: _download(f"{DEMO_URL}/{n}", cache_dir() / "demo" / Path(n).name, h)
+             for n, h in DEMO_FILES.items()}
+    model = load("s", species=files["regionlist_de.csv"], threads=args.threads)
+    with files["expected_detections.csv"].open(encoding="utf-8") as f:
+        expected = {tuple(r[:4]): float(r[6]) for r in list(csv.reader(f))[1:]}
+    got = {}
+    print(f"{'file':34} {'start_s':>7} {'end_s':>5}  {'scientific_name':26} score")
+    for audio in sorted(p for n, p in files.items() if n.endswith(".flac")):
+        for d in model.analyze(audio).detections:
+            got[(audio.name, f"{d['start_s']:.1f}", f"{d['end_s']:.1f}", d["label"])] = d["score"]
+            print(f"{audio.name:34} {d['start_s']:7.1f} {d['end_s']:5.1f}  {d['scientific_name']:26} {d['score']:.3f}")
+    bad = sorted(set(got) ^ set(expected)) + [k for k in expected if abs(got.get(k, -1) - expected[k]) > SCORE_TOL]
+    if bad:
+        sys.exit(f"demo FAILED: {len(bad)} detections differ from demo/expected_detections.csv: {bad}")
+    print(f"\nOK: all {len(got)} detections match the expected ones (scores within {SCORE_TOL}).\n"
+          f"The recordings are in {audio.parent} (WABAD excerpts, CC BY-NC 4.0).\n"
+          "Next: kinglet analyze YOUR_FOLDER --species JP   (or --species your_list.csv)")
+
+
+def download(args) -> None:
+    for t in args.models:
+        fetch(f"kinglet-{t}-{MODEL_VERSION}.power.onnx")
+        fetch(f"kinglet-{t}-{MODEL_VERSION}.headpack.npz")
+    fetch(f"kinglet-{MODEL_VERSION}.species-jp.csv")
+    print(f"models are in {cache_dir()} (set KINGLET_CACHE to use another folder)")
+
+
 def build(args) -> None:
     if args.region:
-        key = args.ebird_key or os.environ.get("EBIRD_API_KEY")
-        if not key:
-            sys.exit("--region needs an eBird API key: pass --ebird-key or set EBIRD_API_KEY "
-                     "(free key: https://ebird.org/api/keygen)")
-        try:
-            species = fetch_region_species(args.region, key)
-        except urllib.error.URLError as e:  # HTTPError included; neither message carries the key
-            sys.exit(f"eBird API error for region {args.region}: {e}")
-        if not species:
-            sys.exit(f"eBird returned no species for region {args.region} (check the region code)")
-        sp_csv = args.out.with_suffix(".species.csv")
-        with sp_csv.open("w", newline="") as f:
-            w = csv.DictWriter(f, ["ebird_code", "scientific_name"])
-            w.writeheader()
-            w.writerows(species)
-        print(f"{len(species)} species in {args.region} -> {sp_csv} (edit and rerun with --species)")
+        species = region_species(args.region, args.ebird_key, args.out.with_suffix(".species.csv"))
     else:
         try:
             species = read_species_csv(args.species)
@@ -132,10 +195,17 @@ def main() -> None:
     ap.add_argument("--version", action="version", version=f"kinglet {__version__}")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
+    de = sub.add_parser("demo", help="analyse three public recordings and check the result")
+    de.add_argument("--threads", type=int, default=4)
+    de.set_defaults(fn=demo)
+
     an = sub.add_parser("analyze", help="detect species / sound groups, extract embeddings")
     an.add_argument("audio", nargs="+", type=Path, help="audio files and/or directories")
-    an.add_argument("--model", type=Path, required=True, help="Kinglet trunk .onnx (power or waveform input)")
-    an.add_argument("--pack", type=Path, required=True, help="regional head pack .npz")
+    an.add_argument("--model", default="s",
+                    help="s (default), xs or b, downloaded on first use; or a model .onnx file (with --pack)")
+    an.add_argument("--species", help="JP (317 Japanese species), a species CSV, or ebird:REGION "
+                                      "(e.g. ebird:US-CA; needs an eBird API key). Default: every class")
+    an.add_argument("--pack", type=Path, help="a head pack .npz from build-pack, instead of --species")
     an.add_argument("--out", type=Path, default=Path("kinglet_detections.csv"))
     an.add_argument("--top-k", type=int, default=3, help="keep at most the k best species per window")
     an.add_argument("--min-score", type=float, default=0.1,
@@ -144,13 +214,18 @@ def main() -> None:
     an.add_argument("--hop", type=float, default=5.0, help="window hop in seconds")
     an.add_argument("--threads", type=int, default=4)
     an.add_argument("--embeddings", type=Path, default=None, help="directory for per-file .npz embeddings")
+    an.add_argument("--ebird-key", help="eBird API key for --species ebird:REGION (default: $EBIRD_API_KEY)")
     an.set_defaults(fn=analyze)
 
-    bp = sub.add_parser("build-pack", help="fold the full-vocabulary head onto a species list")
+    dl = sub.add_parser("download", help="download models ahead of time (for offline use)")
+    dl.add_argument("models", nargs="*", choices=TIERS, default=["s"], help="s, xs and/or b (default: s)")
+    dl.set_defaults(fn=download)
+
+    bp = sub.add_parser("build-pack", help="fold the full-vocabulary head onto a species list (a file)")
     bp.add_argument("--headpack", type=Path, required=True, help=".headpack.npz release asset")
     src = bp.add_mutually_exclusive_group(required=True)
     src.add_argument("--species", type=Path,
-                     help="CSV: ebird_code, scientific_name (+ japanese_name, vocab_index)")
+                     help="CSV: scientific_name (+ ebird_code, common_name, japanese_name, vocab_index)")
     src.add_argument("--region", help="eBird region code (US-CA, CR, AU-NSW, ...): fetch its species "
                                       "list from the eBird API")
     bp.add_argument("--ebird-key", help="eBird API key for --region (default: $EBIRD_API_KEY)")
@@ -165,6 +240,8 @@ def main() -> None:
         args.fn(args)
     except FileNotFoundError as e:  # a missing model, pack, list or ffmpeg: one line, not a traceback
         sys.exit(str(e))
+    except urllib.error.URLError as e:
+        sys.exit(f"download failed ({e.reason}); `kinglet download` fetches the models where there is a connection")
 
 
 if __name__ == "__main__":

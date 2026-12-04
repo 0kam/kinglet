@@ -142,7 +142,9 @@ def fake_stream(audio: dict):
 
 
 def toy_pack(d: Path) -> Path:
-    """Exact pack over an identity head of 4 classes: 3 species and one human_voice member (threshold 0.3)."""
+    """Exact pack over an identity head of 4 classes: 3 species and one human_voice member (threshold 0.3);
+    also an empty toy.onnx for the mocked ONNX Runtime session."""
+    (d / "toy.onnx").touch()
     np.savez(d / "hp.npz", W=np.eye(4, dtype=np.float32), b=np.zeros(4, np.float32),
              labels=np.array(["Aus bus", "Bus cus", "Cus dus", "Speech"]), meta="{}")
     pack.build_pack(d / "hp.npz", [{"ebird_code": "aaa1", "scientific_name": "Aus bus", "japanese_name": "A"},
@@ -155,7 +157,7 @@ def toy_pack(d: Path) -> Path:
 def run_analyze(audio: dict, *argv: str) -> str:
     out = io.StringIO()
     with mock.patch("onnxruntime.InferenceSession", FirstSamplesSession), \
-            mock.patch.object(cli, "stream", fake_stream(audio)), \
+            mock.patch.object(kinglet, "stream", fake_stream(audio)), \
             mock.patch("sys.argv", ["kinglet", "analyze", *argv]), contextlib.redirect_stdout(out):
         cli.main()
     return out.getvalue()
@@ -177,7 +179,7 @@ class Analyze(unittest.TestCase):
         audio[np.arange(3)[:, None] * WIN + np.arange(4)] = np.log(probs)
         with tempfile.TemporaryDirectory() as d:
             d = Path(d)
-            out = run_analyze({(d / "rec.wav").as_posix(): audio}, str(d / "rec.wav"), "--model", "toy.onnx",
+            out = run_analyze({(d / "rec.wav").as_posix(): audio}, str(d / "rec.wav"), "--model", str(d / "toy.onnx"),
                               "--pack", str(toy_pack(d)), "--out", str(d / "det.csv"), "--top-k", "2",
                               "--embeddings", str(d / "emb"))
             rows = read_csv(d / "det.csv")
@@ -207,7 +209,7 @@ class Analyze(unittest.TestCase):
                 (d / "site" / sub / "20240501_0500.wav").touch()
             run_analyze({(d / "site/rec1/20240501_0500.wav").as_posix(): a,
                          (d / "site/rec2/20240501_0500.wav").as_posix(): b},
-                        str(d / "site"), "--model", "toy.onnx", "--pack", str(toy_pack(d)),
+                        str(d / "site"), "--model", str(d / "toy.onnx"), "--pack", str(toy_pack(d)),
                         "--out", str(d / "det.csv"), "--embeddings", str(d / "emb"))
             rows = read_csv(d / "det.csv")
             self.assertEqual(sorted(p.relative_to(d / "emb").as_posix() for p in (d / "emb").rglob("*.npz")),
@@ -227,7 +229,8 @@ class Analyze(unittest.TestCase):
             with self.assertRaises(SystemExit) as cm, contextlib.redirect_stderr(err):
                 run_analyze({(d / "a.wav").as_posix(): a, (d / "b.wav").as_posix(): None,
                              (d / "c.wav").as_posix(): a},
-                            str(d), "--model", "toy.onnx", "--pack", str(toy_pack(d)), "--out", str(d / "det.csv"))
+                            str(d), "--model", str(d / "toy.onnx"), "--pack", str(toy_pack(d)),
+                            "--out", str(d / "det.csv"))
             rows = read_csv(d / "det.csv")
         self.assertEqual([r[0] for r in rows[1:]], ["a.wav", "c.wav"])
         self.assertEqual(cm.exception.code, "1 of 3 files could not be read and were skipped:\n  b.wav")
@@ -244,6 +247,38 @@ class Analyze(unittest.TestCase):
                 self.assertRaises(SystemExit):
             cli.main()
         self.assertEqual(out.getvalue().strip(), f"kinglet {kinglet.__version__}")
+
+    def test_python_api(self):
+        """Kinglet.analyze: the rows of the CLI as dicts, plus window times, embeddings and all group scores."""
+        audio = np.zeros(10 * SR, np.float32)
+        audio[:4] = np.log([0.60, 0.30, 0.05, 0.05])
+        audio[WIN : WIN + 4] = np.log([0.12, 0.04, 0.04, 0.80])
+        with tempfile.TemporaryDirectory() as d, mock.patch("onnxruntime.InferenceSession", FirstSamplesSession), \
+                mock.patch.object(kinglet, "stream", fake_stream({"rec.wav": audio})):
+            d = Path(d)
+            model = kinglet.Kinglet(d / "toy.onnx", toy_pack(d))
+            res = model.analyze("rec.wav")
+        np.testing.assert_array_equal(res.starts, [0.0, 5.0])
+        self.assertEqual(res.embeddings.shape, (2, 1536))
+        np.testing.assert_allclose(res.group_scores["human_voice"], [0.05, 0.80], rtol=1e-5)
+        self.assertEqual(model.group_thresholds, {"human_voice": 0.3})
+        self.assertEqual([(r["start_s"], r["label"], r["group"]) for r in res.detections],
+                         [(0.0, "aaa1", False), (0.0, "bbb1", False), (5.0, "aaa1", False),
+                          (5.0, "human_voice", True)])
+        self.assertEqual(res.detections[0], {"start_s": 0.0, "end_s": 5.0, "label": "aaa1",
+                                             "scientific_name": "Aus bus", "japanese_name": "A", "common_name": "",
+                                             "score": res.detections[0]["score"], "group": False})
+        self.assertAlmostEqual(res.detections[0]["score"], 0.6, places=6)
+
+    def test_species_needs_a_released_model(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            for argv, msg in ((["--model", str(d / "toy.onnx"), "--species", "JP", "--pack", str(toy_pack(d))],
+                               "--species and --pack exclude each other"),
+                              (["--model", str(d / "toy.onnx")], "use s, xs or b, or give the pack")):
+                with self.assertRaises(SystemExit) as cm:
+                    run_analyze({}, "rec.wav", *argv)
+                self.assertIn(msg, cm.exception.code)
 
     def test_gather(self):
         with tempfile.TemporaryDirectory() as d:

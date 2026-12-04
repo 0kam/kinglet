@@ -1,6 +1,10 @@
 # Written with Claude (Anthropic) under the author's direction; see README.md (Tests and demonstration data).
 """Kinglet: kinglet-sized bioacoustic embedding and classification models distilled from Perch 2.0.
 
+    import kinglet
+    model = kinglet.load("s", species="JP")        # downloaded on first use; species=None: every class
+    result = model.analyze("field_recording.wav")  # result.detections, .embeddings, .group_scores, .starts
+
 Since v0.3 a model is two files: a trunk ONNX mapping 5-s windows at 32 kHz mono to "embedding"
 (batch, 1536; a projection into the Perch 2.0 embedding space) and "feature" (batch, d; the trunk
 feature), plus a regional head pack (.npz, see kinglet.pack) folding the full 14,795-class Perch vocabulary onto
@@ -18,14 +22,19 @@ graph as a DFT matrix product, for runtimes without numpy). Kinglet accepts eith
 v0.2 single-file models (logits in the graph) are not supported by this version.
 """
 
+import hashlib
+import os
 import subprocess
 import sys
 import tempfile
+import urllib.request
+import warnings
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
 
-from .pack import load_pack
+from .pack import fold, load_pack, read_species_csv
 
 SR = 32_000
 WIN = 5 * SR
@@ -36,7 +45,77 @@ BLOCK = 128  # windows decoded and scored at a time by stream(): about 80 MB of 
 FFMPEG_HINT = {"win32": "winget install Gyan.FFmpeg", "darwin": "brew install ffmpeg"}.get(
     sys.platform, "sudo apt install ffmpeg, or your system's package manager")
 
-__version__ = "0.4.0"
+TIERS = ("s", "xs", "b")
+MODEL_VERSION = "v0.4.0"
+MODEL_URL = f"https://github.com/0kam/kinglet/releases/download/{MODEL_VERSION}"  # fetch() downloads from here
+SHA256 = {
+    "kinglet-s-v0.4.0.power.onnx": "d37a4251d6fcac6654c7700971184b7b51758544d264aa479b74449f039d9b7e",
+    "kinglet-xs-v0.4.0.power.onnx": "034e65f0d25760d4ee3c80b29edc738d0e1722b3a18d67e19496dbf987c8386f",
+    "kinglet-b-v0.4.0.power.onnx": "ea2f8a2347c1346ea38c1678a404a007eaf01089315989911bcbcac08a20a345",
+    "kinglet-s-v0.4.0.headpack.npz": "d1b7017c5ee8517293b9c47793a6e9f2c775d8af177aed61fb161467f5361d0c",
+    "kinglet-xs-v0.4.0.headpack.npz": "52cc4ba828345f35b320494830ab53e938d26a7a253879aaf2a507d4d8c1ae2a",
+    "kinglet-b-v0.4.0.headpack.npz": "e2f4ceeca9fda2e203f5a4bc9a94aaa34b13863b9e4f4d1f3968faac9e904b74",
+    "kinglet-s-v0.4.0.onnx": "a0baab1201014876e40bde6c9e64d28b880ffa215f0125842ea6066db96a1238",
+    "kinglet-xs-v0.4.0.onnx": "343447f39a8f79737a8426e8c48a482f5cfb3c5f60b44f9509638a4e718773b3",
+    "kinglet-b-v0.4.0.onnx": "47a80ad1800bf77b343612e07c86d92e50d6551e5211d620515f06ec8cdbfdf3",
+    "kinglet-v0.4.0.species-jp.csv": "c351103bcc6fede9a09dcb3ec9742846039610f4beec6b76f79bf32e31c62135",
+}
+
+__version__ = "0.5.0.dev0"
+
+
+def cache_dir() -> Path:
+    """Folder of the downloaded files: $KINGLET_CACHE if set, else kinglet/ in the user's cache folder."""
+    if os.environ.get("KINGLET_CACHE"):
+        return Path(os.environ["KINGLET_CACHE"])
+    if sys.platform == "win32":
+        base = os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local"
+    elif sys.platform == "darwin":
+        base = Path.home() / "Library" / "Caches"
+    else:
+        base = os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache"
+    return Path(base) / "kinglet"
+
+
+def fetch(name: str) -> Path:
+    """Local path of a released file (a key of SHA256), downloaded into cache_dir() on first use."""
+    return _download(f"{MODEL_URL}/{name}", cache_dir() / name, SHA256[name])
+
+
+def _download(url: str, path: Path, sha256: str) -> Path:
+    """path, downloaded from url first if missing; the file is kept only if its SHA-256 matches."""
+    if path.is_file():
+        return path
+    path.parent.mkdir(parents=True, exist_ok=True)
+    print(f"downloading {url}", file=sys.stderr, flush=True)
+    part, h = path.with_name(path.name + ".part"), hashlib.sha256()
+    with urllib.request.urlopen(url, timeout=60) as r, part.open("wb") as f:
+        while chunk := r.read(1 << 20):
+            h.update(chunk)
+            f.write(chunk)
+    if h.hexdigest() != sha256:
+        part.unlink()
+        raise RuntimeError(f"download of {url} is corrupt (SHA-256 mismatch); try again")
+    part.replace(path)
+    return path
+
+
+def load(model: str = "s", species: str | Path | list[dict] | None = None, threads: int = 4) -> "Kinglet":
+    """A released model (s, xs or b), downloaded on first use. species: None reports every class the model
+    knows (the 14,795 classes of Perch 2.0; sound classes through their groups), "JP" the 317 Japanese species
+    of the release, a path to a species CSV (columns: kinglet.pack.read_species_csv), or a list of such rows."""
+    if model not in TIERS:
+        raise ValueError(f"model must be one of {', '.join(TIERS)}; "
+                         "load your own files with Kinglet(model_path, pack_path)")
+    if isinstance(species, str) and species.upper() == "JP":
+        species = fetch(f"kinglet-{MODEL_VERSION}.species-jp.csv")
+    if isinstance(species, (str, Path)):
+        species = read_species_csv(species)
+    pack, report = fold(fetch(f"kinglet-{model}-{MODEL_VERSION}.headpack.npz"), species)
+    if report["unmatched"]:
+        warnings.warn(f"{len(report['unmatched'])} species are not in the model's vocabulary and are never "
+                      f"detected: {', '.join(report['unmatched'])}", stacklevel=2)
+    return Kinglet(fetch(f"kinglet-{model}-{MODEL_VERSION}.power.onnx"), pack, threads)
 
 
 def _ffmpeg(path: str | Path, ffmpeg: str, **popen) -> subprocess.Popen:
@@ -138,8 +217,11 @@ def embedding_from_feature(model_path: str | Path, feature: np.ndarray, scale: f
     feature tensor's `scale` and `zero_point`. The result is L2-normalised as `Kinglet.run` returns it;
     normalize=False gives the layer's raw output. Needs the `onnx` package (pip install kinglet-bio[mcu]).
     """
-    import onnx
-    from onnx import numpy_helper
+    try:
+        import onnx
+        from onnx import numpy_helper
+    except ImportError:
+        raise ImportError("embedding_from_feature needs the onnx package: pip install 'kinglet-bio[mcu]'") from None
 
     g = onnx.load(str(model_path)).graph
     node = next(n for n in g.node if "embedding" in n.output)
@@ -153,11 +235,27 @@ def embedding_from_feature(model_path: str | Path, feature: np.ndarray, scale: f
     return l2_normalize(emb) if normalize else emb
 
 
-class Kinglet:
-    """Trunk ONNX + head pack. `classes` rows: (ebird_code, scientific_name, japanese_name);
-    `groups` maps group name -> operating threshold (or None if not calibrated)."""
+@dataclass
+class Result:
+    """What Kinglet.analyze returns for one file.
 
-    def __init__(self, model_path: str | Path, pack_path: str | Path, threads: int = 4):
+    starts: (n,) window start times in s; embeddings: (n, 1536), unit length; detections: one dict per window
+    and species or sound group that passes its threshold (start_s, end_s, label, scientific_name, japanese_name,
+    common_name, score, group: True for a sound-group row), species best first within a window;
+    group_scores: group name -> (n,) scores."""
+
+    starts: np.ndarray
+    embeddings: np.ndarray
+    detections: list[dict]
+    group_scores: dict[str, np.ndarray]
+
+
+class Kinglet:
+    """Trunk ONNX + head pack (a .npz file, or the fields kinglet.pack.fold returns). `classes` rows:
+    (ebird_code, scientific_name, japanese_name); `common_names` from the species list ("" if none);
+    `group_thresholds` (also `groups`) maps group name -> operating threshold (or None if not calibrated)."""
+
+    def __init__(self, model_path: str | Path, pack_path: str | Path | dict, threads: int = 4):
         import onnxruntime as ort
 
         if not Path(model_path).is_file():
@@ -176,8 +274,38 @@ class Kinglet:
         self.classes = list(zip([str(c) for c in p["codes"][:n]],
                                 [str(s) for s in p["scientific_name"]],
                                 [str(j) for j in p["japanese_name"]]))
+        self.common_names = [str(c) for c in p.get("common_name", [""] * n)]
         self.group_cols = p["group_cols"]
-        self.groups = p["group_thresholds"]
+        self.groups = self.group_thresholds = p["group_thresholds"]
+
+    def analyze(self, path: str | Path, hop_s: float = 5.0, top_k: int = 3, min_score: float = 0.1) -> Result:
+        """Decode, window and score one audio file, a block of windows at a time. Detections: per window the
+        top_k species scoring at least min_score (0.1, the operating point of the Perch ecosystem and of the
+        Kinglet evaluations), then each sound group whose score passes its own threshold (groups without one
+        are not reported). Raises RuntimeError if ffmpeg cannot read the file."""
+        starts, embs, rows, gscores = [], [], [], {g: [] for g in self.group_cols}
+        for st, wins in stream(path, hop_s):
+            emb, scores, gs = self.run(wins)
+            starts.append(st)
+            embs.append(emb)
+            for g in gscores:
+                gscores[g].append(gs[g])
+            top = np.argsort(-scores, axis=1)[:, :top_k]
+            for i, t in enumerate(st.tolist()):
+                for j in top[i]:
+                    if scores[i, j] < min_score:
+                        break
+                    code, sci, ja = self.classes[j]
+                    rows.append({"start_s": t, "end_s": t + 5.0, "label": code, "scientific_name": sci,
+                                 "japanese_name": ja, "common_name": self.common_names[j],
+                                 "score": float(scores[i, j]), "group": False})
+                for g, thr in self.group_thresholds.items():
+                    if thr is not None and gs[g][i] >= thr:
+                        rows.append({"start_s": t, "end_s": t + 5.0, "label": g, "scientific_name": "",
+                                     "japanese_name": "", "common_name": "", "score": float(gs[g][i]),
+                                     "group": True})
+        return Result(np.concatenate(starts), np.concatenate(embs), rows,
+                      {g: np.concatenate(v) for g, v in gscores.items()})
 
     def run(self, wins: np.ndarray, batch: int = 64,
             normalize: bool = True) -> tuple[np.ndarray, np.ndarray, dict]:

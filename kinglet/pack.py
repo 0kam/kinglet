@@ -15,12 +15,14 @@ folding the full 14,795-class Perch vocabulary onto
 Group scores are sums of member probabilities.
 
 Pack npz fields: W (R, d) f32, b (R,) f32, codes (R,) str (species codes, member class names,
-"other" last), n_species, scientific_name/japanese_name (n_species,), groups json,
+"other" last), n_species, scientific_name/japanese_name/common_name (n_species,), groups json,
 group_thresholds json, meta json (build report included). An exact pack instead stores the full
 head W (V + 1, d), b (V + 1,) (the last row is dead: unmatched species point at it) and
 cols (R - 1,) int, the full-head row of every pack row but "other".
 
-A species list comes from a CSV or, for any eBird region, from the eBird API (free key).
+A species list comes from a CSV or, for any eBird region, from the eBird API (free key). Without a
+list (species=None) every vocabulary class outside the sound groups is a species row.
+`kinglet.load` folds in memory (fold); `kinglet build-pack` writes the same fields to a file (build_pack).
 """
 
 import csv
@@ -45,9 +47,9 @@ def default_groups() -> tuple[dict[str, list[str]], dict[str, float | None]]:
     return d["groups"], d["thresholds"]
 
 
-def load_pack(path: str | Path) -> dict:
-    z = np.load(path, allow_pickle=False)
-    pack = {k: z[k] for k in z.files}
+def load_pack(pack: str | Path | dict) -> dict:
+    """A pack from its .npz file, or from the fields fold() returns."""
+    pack = dict(pack) if isinstance(pack, dict) else dict(np.load(pack, allow_pickle=False))
     for k in ("groups", "group_thresholds", "meta"):
         pack[k] = json.loads(str(pack[k]))
     pack["n_species"] = int(pack["n_species"])
@@ -97,19 +99,35 @@ def fetch_region_species(region: str, key: str) -> list[dict]:
             for c in codes if tax.get(c, {}).get("category", "species") == "species"]
 
 
-def build_pack(headpack: str | Path, species: list[dict], out: str | Path,
+def build_pack(headpack: str | Path, species: list[dict] | None, out: str | Path,
                groups: dict[str, list[str]] | None = None,
                group_thresholds: dict[str, float | None] | None = None,
                ridge_lambda: float = RIDGE_LAMBDA, compact: bool = False) -> dict:
-    """Fold the full head onto a species list; returns the build report (also stored in meta).
-    Writes an exact pack, or with compact=True the approximate compact pack (see module doc)."""
+    """Fold the full head onto a species list and write the pack; returns the build report (also stored in
+    meta). Writes an exact pack, or with compact=True the approximate compact pack (see module doc)."""
+    fields, report = fold(headpack, species, groups, group_thresholds, ridge_lambda, compact)
+    np.savez(Path(out), **fields)
+    return report
+
+
+def fold(headpack: str | Path, species: list[dict] | None = None,
+         groups: dict[str, list[str]] | None = None,
+         group_thresholds: dict[str, float | None] | None = None,
+         ridge_lambda: float = RIDGE_LAMBDA, compact: bool = False) -> tuple[dict, dict]:
+    """(pack fields, build report): the pack build_pack writes, in memory. species=None: every vocabulary
+    class outside the sound groups, labelled by its name."""
     hp = np.load(headpack, allow_pickle=False)
-    W, b, labels = hp["W"].astype(np.float32), hp["b"].astype(np.float32), hp["labels"]
+    W, b, labels = hp["W"], hp["b"].astype(np.float32), hp["labels"]  # W stays fp16 in an exact pack
     lab_idx = {str(n): i for i, n in enumerate(labels)}
     if groups is None:
         groups, dft = default_groups()
         group_thresholds = group_thresholds or dft
     group_thresholds = group_thresholds or {}
+    members = [m for ms in groups.values() for m in ms]
+    if species is None:
+        in_group = set(members)
+        species = [{"ebird_code": n, "scientific_name": n, "vocab_index": i}
+                   for n, i in lab_idx.items() if n not in in_group]
 
     vidx, unmatched = [], []
     for r in species:
@@ -119,7 +137,6 @@ def build_pack(headpack: str | Path, species: list[dict], out: str | Path,
         if i < 0:  # vocab_index -1 marks a species the vocabulary lacks
             unmatched.append(r["ebird_code"])
     vidx = np.array(vidx)
-    members = [m for ms in groups.values() for m in ms]
     assert len(set(members)) == len(members), "a class may belong to one group only"
     midx = np.array([lab_idx[m] for m in members], dtype=int)  # shipped groups always resolve; {} = no group rows
     overlap = set(vidx[vidx >= 0]) & set(midx)
@@ -135,17 +152,18 @@ def build_pack(headpack: str | Path, species: list[dict], out: str | Path,
     common = {"codes": np.array(codes), "n_species": n_sp,
               "scientific_name": np.array([r.get("scientific_name", "") for r in species]),
               "japanese_name": np.array([r.get("japanese_name", "") for r in species]),
+              "common_name": np.array([r.get("common_name", "") for r in species]),
               "groups": json.dumps(groups), "group_thresholds": json.dumps(group_thresholds)}
     hp_meta = json.loads(str(hp["meta"]))
     if not compact:
         report = {"exact": True, "n_species": n_sp, "unmatched": unmatched, "n_group_rows": len(midx)}
-        np.savez(Path(out), W=np.vstack([hp["W"], np.zeros((1, W.shape[1]), hp["W"].dtype)]),
-                 b=np.append(b, DEAD_BIAS).astype(np.float32),
-                 cols=np.concatenate([np.where(vidx >= 0, vidx, len(labels)), midx]),
-                 meta=json.dumps({"headpack_meta": hp_meta} | report), **common)
-        return report
+        return dict(W=np.vstack([W, np.zeros((1, W.shape[1]), W.dtype)]),
+                    b=np.append(b, DEAD_BIAS).astype(np.float32),
+                    cols=np.concatenate([np.where(vidx >= 0, vidx, len(labels)), midx]),
+                    meta=json.dumps({"headpack_meta": hp_meta} | report), **common), report
 
     # exact out-of-pack logsumexp on the calibration features, chunked (W alone is ~40 MB)
+    W = W.astype(np.float32)
     h = hp["calib_h"].astype(np.float32)
     is_ho = hp["calib_is_holdout"]
     cols = np.concatenate([np.where(vidx >= 0, vidx, 0), midx])
@@ -184,7 +202,5 @@ def build_pack(headpack: str | Path, species: list[dict], out: str | Path,
         "fire@0.1_disagree": float((fire_pack != fire_full).mean()),
     }
 
-    np.savez(Path(out), W=Wp, b=bp,
-             meta=json.dumps({"headpack_meta": hp_meta, "ridge_lambda": ridge_lambda} | report),
-             **common)
-    return report
+    return dict(W=Wp, b=bp, meta=json.dumps({"headpack_meta": hp_meta, "ridge_lambda": ridge_lambda} | report),
+                **common), report

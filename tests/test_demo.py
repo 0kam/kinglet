@@ -1,8 +1,9 @@
 # Written with Claude (Anthropic) under the author's direction; see README.md (Tests and demonstration data).
-"""End-to-end check on the demonstration recordings: build the German exact pack from the released Kinglet-S
-v0.4.0 head, run `kinglet analyze` on demo/audio and compare with demo/expected_detections.csv.
-Needs the two release files in demo/models/ (see README.md) and ffmpeg; skips without them.
-Run: python -m unittest discover tests"""
+"""End-to-end check on the demonstration recordings with the released Kinglet-S v0.4.0 and the paper's German
+list, through both entry points: `kinglet analyze --species` (the head folded in memory) and the v0.4 one
+(`kinglet build-pack`, then `kinglet analyze --model FILE --pack FILE`). Both must give
+demo/expected_detections.csv. Needs the model in the cache (`kinglet download s` or `kinglet demo`) and ffmpeg;
+skips without them. Run: python -m unittest discover tests"""
 
 import contextlib
 import csv
@@ -13,13 +14,12 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from kinglet import cli
+from kinglet import MODEL_VERSION, cache_dir, cli
 
 ROOT = Path(__file__).resolve().parents[1]
 DEMO = ROOT / "demo"
 SPECIES = ROOT / "paper/results/regionlist_de.csv"  # the paper's German list (region_lists.py)
-MODEL, HEADPACK = DEMO / "models/kinglet-s-v0.4.0.power.onnx", DEMO / "models/kinglet-s-v0.4.0.headpack.npz"
-SCORE_TOL = 0.01  # scores may differ in the last digits between CPUs and onnxruntime builds
+MODEL, HEADPACK = (cache_dir() / f"kinglet-s-{MODEL_VERSION}.{kind}" for kind in ("power.onnx", "headpack.npz"))
 
 
 def run_cli(*argv: str) -> None:
@@ -28,25 +28,31 @@ def run_cli(*argv: str) -> None:
 
 
 def read(path: Path) -> dict:
-    with path.open() as f:
+    with path.open(encoding="utf-8") as f:
         return {tuple(r[:6]): float(r[6]) for r in list(csv.reader(f))[1:]}
 
 
 @unittest.skipUnless(MODEL.exists() and HEADPACK.exists(),
-                     f"demo model files not found: download {MODEL.name} and {HEADPACK.name} into demo/models/ "
-                     "(see README.md, 'Tests and demonstration data')")
+                     f"model files not in {cache_dir()}: run `kinglet download s` (see README.md)")
 @unittest.skipUnless(shutil.which("ffmpeg"), "ffmpeg not on PATH")
 class Demo(unittest.TestCase):
-    def test_matches_expected_detections(self):
-        with tempfile.TemporaryDirectory() as d:
-            pack, out = Path(d) / "de.npz", Path(d) / "detections.csv"
-            run_cli("build-pack", "--headpack", str(HEADPACK), "--species", str(SPECIES), "--out", str(pack))
-            run_cli("analyze", str(DEMO / "audio"), "--model", str(MODEL), "--pack", str(pack), "--out", str(out))
-            got = read(out)
-        expected = read(DEMO / "expected_detections.csv")
+    def check(self, out: Path) -> None:
+        got, expected = read(out), read(DEMO / "expected_detections.csv")
         self.assertEqual(sorted(got), sorted(expected))
         for row, score in expected.items():
-            self.assertAlmostEqual(got[row], score, delta=SCORE_TOL, msg=row)
+            self.assertAlmostEqual(got[row], score, delta=cli.SCORE_TOL, msg=row)
+
+    def test_species_list(self):
+        with tempfile.TemporaryDirectory() as d:
+            run_cli("analyze", str(DEMO / "audio"), "--species", str(SPECIES), "--out", str(Path(d) / "det.csv"))
+            self.check(Path(d) / "det.csv")
+
+    def test_pack_file(self):
+        with tempfile.TemporaryDirectory() as d:
+            pack, out = Path(d) / "de.npz", Path(d) / "det.csv"
+            run_cli("build-pack", "--headpack", str(HEADPACK), "--species", str(SPECIES), "--out", str(pack))
+            run_cli("analyze", str(DEMO / "audio"), "--model", str(MODEL), "--pack", str(pack), "--out", str(out))
+            self.check(out)
 
 
 if __name__ == "__main__":
