@@ -199,8 +199,7 @@ The production image writes every window to a microSD card in the board's slot (
 layout is defined once, in `bird_sdlog.h`). Nothing is selected: each window gets one record, whatever the
 network found. `kinglet/boardlog.py` reads the card back on a computer.
 
-**Card.** FAT32 (or FAT16); exFAT is not supported (`FF_FS_EXFAT 0` in `ffconf.h`), so cards over 32 GB must be
-reformatted as FAT32. Optional: a text file `START.TXT` at the card root whose first line is the wall-clock time
+**Card.** FAT16, FAT32 or exFAT (`FF_FS_EXFAT 1` in `ffconf.h`), so a card over 32 GB works as sold. Optional: a text file `START.TXT` at the card root whose first line is the wall-clock time
 at which capture starts (ISO 8601, e.g. `2026-12-05T06:00:00+09:00`); the board copies that line, unparsed, into
 the headers of that session and then renames the file `START.OLD` (replacing an older one), so a session started
 by a later, perhaps unintended, reboot has an empty start time instead of a stale one. The offsets of the records

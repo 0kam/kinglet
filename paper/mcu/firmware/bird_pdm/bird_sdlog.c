@@ -237,7 +237,7 @@ void bird_sdlog_init(uint32_t cpu_hz, uint32_t rate_hz, uint32_t xfer_samples,
 
     FRESULT r = f_mount(&fs, "", 1);
     if (r != FR_OK) {
-        xprintf("[sd] no card or no FAT file system (f_mount FRESULT %d): logging off, "
+        xprintf("[sd] no card or no FAT or exFAT file system (f_mount FRESULT %d): logging off, "
                 "classification continues\n", (int)r);
         return;
     }
