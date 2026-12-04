@@ -42,8 +42,12 @@ class StandIn:
         p = np.exp(logit - logit.max(1, keepdims=True))
         return p / p.sum(1, keepdims=True), feat
 
+    def classify(self, feat, scale, zp):
+        z = (feat.astype(np.float32) - zp).reshape(len(feat), 4, -1).mean(2)
+        return np.exp(z) / np.exp(z).sum(1, keepdims=True)
+
     def embed(self, feat, scale=None, zp=None):
-        return feat.astype(np.float32) + 128
+        return feat.astype(np.float32)
 
 
 @unittest.skipIf(am is None, reason)
@@ -59,7 +63,15 @@ class MicTestPipeline(unittest.TestCase):
             for f in (700, 2500, 6000, 9000)
         ]
         meta = [
-            {"source": f"synth{k}", "source_offset_s": 0.0, "species": s, "teacher_p": 0.9, "site": "S", "labels": s}
+            {
+                "block": "A",
+                "source": f"synth{k}",
+                "source_offset_s": 0.0,
+                "species": s,
+                "teacher_p": 0.9,
+                "site": "S",
+                "labels": s,
+            }
             for k, s in enumerate(["low", "mid", "high", "absent"])
         ]
         x, rows = mp.build(clips, meta, silence_s=4.0, pink_s=4.0, tone_s=2.0)
@@ -87,20 +99,29 @@ class MicTestPipeline(unittest.TestCase):
         self.assertAlmostEqual(e["songmeter_offset_s"], st.SONGMETER["pre_s"], delta=1e-3)
         self.assertEqual(r["bug_checks"]["2_songmeter_path_on_clean_file"]["cos_min"], 1.0)
         b = r["readouts"]["b_top1_and_recall"]
-        self.assertEqual((b["n_windows"], b["n_windows_species_in_model"]), (4, 3))
-        self.assertIsNotNone(r["gate"]["wording"])
+        self.assertEqual((r["readouts"]["a_cos_to_clean"]["n_windows"], b["n_windows"]), (4, 3))
+        # four windows: below the 100 windows of amendment A2, so numbers without a wording class
+        self.assertIsNone(r["gate"]["wording"])
+        self.assertIn("< 100", r["gate"]["no_wording_reason"])
+        self.assertTrue(r["bug_checks"]["A6_songmeter_continuity"]["pass"])
         # the board's noise is higher in the simulation: its tone stands less far above its floor
         self.assertLess(r["readouts"]["d_tone_minus_floor"]["board_minus_songmeter_db"], 0)
 
     def test_each_bug_check_fails_alone_when_broken(self):
-        broken = st.break_cases(self.dir, self.sim, self.playlist, self.manifest, self.model)
+        broken, _ = st.break_cases(self.dir, self.sim, self.playlist, self.manifest, self.model, split_s=30)
+        broken = {k: v for k, v in broken.items() if "_info_" not in k}  # information only, no expectation
+        # on this one-minute playlist a 2-s gap also bends the chirp line enough for check (3); on the 52-min
+        # registered playlist only the continuity check sees it (selftest_mictest.py)
+        self.assertIn("A6_songmeter_continuity", broken.pop("A6_songmeter_gap_2s_between_files"))
         self.assertEqual(
             broken,
             {
-                "1_corrupt_features": ["1_board_features_reproduced"],
+                "1_control_1lsb_active": [],
+                "1_features_noise_sigma10": ["1_board_vs_host_int8"],
                 "2_biased_chirp_locator": ["2_songmeter_path_on_clean_file"],
                 "3_songmeter_gap_between_chirps": ["3_alignment_residual"],
                 "4_dropped_board_window": ["4_no_playlist_item_missing_on_board"],
+                "A6_control_contiguous_split": [],
             },
         )
 

@@ -6,9 +6,11 @@ measure: frequency response (a common speaker response, then a device response),
 start offset and clock drift (exact rational rates, resampled from the 48-kHz playlist). The board is written in
 its card format (Fcccc.BIN + Acccc.WAV, chunks of 200 windows to cross a chunk boundary) with features from the
 host int8 model on its own windows; the Song Meter as a plain 32-kHz WAV. Checks: the analysis recovers the
-known drifts, offsets, relative response and tone-minus-floor values, and bug checks (1)-(4) pass; then each
-check is broken once (corrupted features, a biased chirp locator, 30 ms cut out of the Song Meter recording,
-a dropped board window) and must fail.
+known drifts, offsets, relative response and tone-minus-floor values, and bug checks (1)-(4) and the Song
+Meter continuity check (A6) pass; then each check is broken once and must fail alone: features of every window
+plus Gaussian noise (sigma 10 LSB), a chirp locator biased by 10 ms, 30 ms cut out of the Song Meter recording
+between two chirps, a dropped board window, 2 s lost between two Song Meter files. Controls that must pass:
++-1 LSB on every non-zero activation, the Song Meter recording split into two contiguous files.
 
   python mcu/mictest/selftest_mictest.py   # -> DISTILL_ROOT/mcumic_v1/selftest/{*, selftest.json}
 """
@@ -193,18 +195,35 @@ def make_devices(out: Path, playlist: Path, manifest: Path, model, per_file: int
     }
 
 
-def break_cases(out: Path, sim: dict, playlist: Path, manifest: Path, model) -> dict:
-    """Each bug check broken once; returns {case: failed checks}."""
-    rows, res = sim["rows"], {}
+def break_cases(out: Path, sim: dict, playlist: Path, manifest: Path, model, split_s: int = 900) -> dict:
+    """Each bug check broken once; returns ({case: failed checks}, check (1) numbers of the feature cases)."""
+    rows, res, info = sim["rows"], {}, {}
     run = lambda b, s: am.failed(am.analyse(b, [s], playlist, manifest, model))  # noqa: E731
     good_b, good_s = out / "KL0003", out / "SMM_sim.wav"
     mid = [r for r in rows if r["kind"] == "window"][len([r for r in rows if r["kind"] == "window"]) // 2]
     j = int(np.searchsorted((sim["fx"] * XFER - BOARD["pre_s"] * BOARD["rate"]) / BOARD["rate"], mid["start_s"]))
 
-    feat = sim["feat"].copy()  # (1) a window's features corrupted on 8% of the values
-    feat[j, :100] = np.clip(feat[j, :100].astype(int) + 5, -128, 127)
-    write_session(out / "break1", sim["fx"], sim["pcm"], feat, BOARD["rate"], sim["scale"], sim["zp"], sim["per_file"])
-    res["1_corrupt_features"] = run(out / "break1", good_s)
+    # (1) features of every window perturbed. Control (must pass): +-1 LSB on every non-zero activation (values
+    # above the zero point; a rounding-level difference: the ReLU zeros stay exact). Break (must fail): Gaussian
+    # noise sigma 10 LSB on every value. Information only (no verdict): +-1 LSB on every value, zeros included.
+    rng = np.random.default_rng(3)
+    f0, active = sim["feat"].astype(int), sim["feat"] > sim["zp"]
+    pm1 = rng.integers(-1, 2, f0.shape)
+    for case, noise in (
+        ("1_control_1lsb_active", pm1 * active),
+        ("1_info_1lsb_all_values", pm1),
+        ("1_features_noise_sigma10", np.round(rng.normal(0, 10, f0.shape)).astype(int)),
+    ):
+        feat = np.clip(f0 + noise, -128, 127).astype(np.int8)
+        write_session(out / case, sim["fx"], sim["pcm"], feat, BOARD["rate"], sim["scale"], sim["zp"], sim["per_file"])
+        r = am.analyse(out / case, [good_s], playlist, manifest, model)
+        res[case] = am.failed(r)
+        c1 = r["bug_checks"]["1_board_vs_host_int8"]
+        info[case] = {
+            "top1_agreement": c1["top1_agreement"],
+            "emb_cos_mean": c1["emb_cos"]["mean"],
+            "within1_lsb_frac": c1["reported_not_gated"]["within1_lsb_frac"],
+        }
 
     orig = am.locate  # (2) chirp locator biased by 10 ms (a lag-convention bug common to every chirp)
     with mock.patch.object(am, "locate", lambda y, tpl, c, h: orig(y, tpl, c, h) + len(tpl) / 50):
@@ -232,7 +251,18 @@ def break_cases(out: Path, sim: dict, playlist: Path, manifest: Path, model) -> 
         sim["per_file"],
     )
     res["4_dropped_board_window"] = run(out / "break4", good_s)
-    return res
+
+    # (A6) the Song Meter recording split into two files named by start time: contiguous must pass; with 2 s
+    # lost between them (truthful start times) must fail
+    n1 = split_s * SONGMETER["rate"]
+    for case, lost in (("A6_control_contiguous_split", 0), ("A6_songmeter_gap_2s_between_files", 2)):
+        d = out / case
+        d.mkdir()
+        wavfile.write(d / "SMM01_20261205_100000.wav", SONGMETER["rate"], ys[:n1])
+        t2 = f"{100000 + 100 * (split_s // 60) + split_s % 60 + lost:06d}"  # split_s < 3600, minutes < 60
+        wavfile.write(d / f"SMM01_20261205_{t2}.wav", SONGMETER["rate"], ys[n1 + lost * SONGMETER["rate"] :])
+        res[case] = am.failed(am.analyse(good_b, sorted(d.glob("*.wav")), playlist, manifest, model))
+    return res, info
 
 
 def compare(res: dict, exp: dict) -> dict:
@@ -265,7 +295,12 @@ def verdict(cmp: dict, res: dict, breaks: dict) -> dict:
         "bug_checks_pass_on_clean_simulation": res["all_bug_checks_pass"],
     }
     for case, f in breaks.items():
-        ok[f"break_{case}_caught_alone"] = f == [next(k for k in res["bug_checks"] if k[0] == case[0])]
+        if "_info_" in case:
+            continue
+        want = (
+            [] if "control" in case else [next(k for k in res["bug_checks"] if k.split("_")[0] == case.split("_")[0])]
+        )
+        ok[f"{case}: {'passes' if not want else 'caught alone'}"] = f == want
     return ok
 
 
@@ -282,19 +317,23 @@ def main() -> None:
     res = am.analyse(out / "KL0003", [out / "SMM_sim.wav"], playlist, manifest, model)
     exp = expected(sim["fs_x"], sim["x"], sim["rows"])
     cmp = compare(res, exp)
-    breaks = break_cases(out, sim, playlist, manifest, model)
+    breaks, info = break_cases(out, sim, playlist, manifest, model)
     ok = verdict(cmp, res, breaks)
     report = {
         "verdict": ok,
         "all_ok": all(ok.values()),
         "recovered_vs_true": cmp,
         "break_cases_failed_checks": breaks,
+        "check1_feature_cases": info,
         "analysis": res,
     }
     (out / "selftest.json").write_text(json.dumps(report, indent=1, default=float))
     print(
         json.dumps(
-            {k: report[k] for k in ("verdict", "recovered_vs_true", "break_cases_failed_checks")},
+            {
+                k: report[k]
+                for k in ("verdict", "recovered_vs_true", "break_cases_failed_checks", "check1_feature_cases")
+            },
             indent=1,
             default=float,
         )

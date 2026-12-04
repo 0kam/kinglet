@@ -2,7 +2,7 @@
 """mcumic_v1: analysis of the desk comparison of the board's microphone with a Song Meter Micro 2.
 
 Inputs: the board's session directory (KLnnnn/ from the card of the BIRD_SD_AUDIO=1 build: Fcccc.BIN +
-Acccc.WAV), the Song Meter WAV file(s) (in recording order; treated as one continuous recording), and the
+Acccc.WAV), the Song Meter WAV file(s) (joined in name order; continuity checked, A6), and the
 playlist + manifest of make_playlist.py. Output: one JSON with every registered readout and bug check.
 
 Alignment: each recording is matched to the playlist by the two chirp blocks (block template over the whole
@@ -19,13 +19,18 @@ each int16, through the same host int8 model as the board (mcu/board_pcm_test.py
 the flashed model; embeddings via kinglet.embedding_from_feature, as mcuboard_v1). The board's stored features
 serve only bug check (1).
 
-Readouts (registered, experiments.tsv mcumic_v1): (a) cosine of each path's embedding to the clean one;
-(b) top-class agreement with the clean top class, and recall of the annotated species at p > 0.1 (only windows
-whose species is one of the model's 317 classes can count); (c) relative response board / Song Meter on the
-pink noise (Welch, third-octave bands 200 Hz - 12.5 kHz; floor-subtracted; also normalised at 1 kHz);
-(d) 1-kHz-band tone level minus the same band with the speaker silent, per device, and the difference;
-(e) the board's rate (header) and its drift against the Song Meter. Bug checks (1)-(4) as registered;
-the wording class is set only if all pass. Exit status 1 if any check fails.
+Readouts (experiments.tsv mcumic_v1 with its AMENDMENT 2026-12-04, A1-A6): (a) cosine of each path's
+embedding to the clean one, all windows of blocks A and B; (b) on the windows of A and B whose species is in
+the board's list: top-class agreement with the clean top class where that is a species (agreement on 'other'
+separately), and recall of the annotated species at p > 0.1; no wording class below 100 such windows;
+(c) relative response board / Song Meter on the pink noise (Welch, third-octave bands 200 Hz - 12.5 kHz,
+noise floor subtracted), referenced to the 1 kHz band, unreferenced difference alongside; (d) tone level and
+floor (speaker silent) in the 1-kHz third-octave band, per device, and the difference; (e) the board's rate
+(header) and its drift against the Song Meter. Bug checks: (1) board vs host int8 on the board's stored audio,
+top-class agreement >= 0.98 and mean restored-embedding cosine >= 0.98 (within-1-LSB share reported only);
+(2)-(4) as registered; plus the Song Meter files' continuity from header sample counts and start times (A6;
+check (3) cannot see a gap inside the recording). The wording class is set only if all pass; exit status 1
+if any fails.
 
   python mcu/mictest/analyse_mictest.py --board /media/card/KL0003 --songmeter SMM*.wav \
       [--playlist P --manifest M] [--out results/mcumic_v1.json]
@@ -34,7 +39,9 @@ the wording class is set only if all pass. Exit status 1 if any check fails.
 import argparse
 import csv
 import json
+import re
 import sys
+from datetime import datetime
 from fractions import Fraction
 from math import ceil
 from pathlib import Path
@@ -76,7 +83,9 @@ BANDS = (
 CENTRES = 1000.0 * 2.0 ** (np.arange(-7, 12) / 3)
 P_FIRE = 0.1
 # bug-check limits (registered)
-FEAT_LSB, FEAT_FRAC = 1, 0.99
+TOP1_MIN, EMB_COS_MIN = 0.98, 0.98  # check (1), amendment A1: the mcuboard_v1 bound
+MIN_B_WINDOWS = 100  # readout (b) needs at least this many windows of species in the board's list (A2)
+GAP_TOL_S = 1.0  # Song Meter file start times have 1-s resolution (A6)
 RESID_MS = 10.0
 COS_EXACT = 1 - 1e-6
 WORDING = (
@@ -111,8 +120,8 @@ def to_int16(x: np.ndarray) -> np.ndarray:
     return np.clip(np.round(x * 32768.0), -32768, 32767).astype(np.int16)
 
 
-def read_recorder(paths: list[Path]) -> tuple[int, np.ndarray]:
-    """One or more WAV files of one recorder, concatenated in the given order (assumed contiguous)."""
+def read_recorder(paths: list[Path]) -> tuple[int, np.ndarray, list[int]]:
+    """One or more WAV files of one recorder, concatenated in the given order -> (rate, audio, samples per file)."""
     rates, parts = set(), []
     for p in paths:
         fs, x = wavfile.read(p)
@@ -120,7 +129,47 @@ def read_recorder(paths: list[Path]) -> tuple[int, np.ndarray]:
         parts.append(to_float(x))
     if len(rates) != 1:
         raise ValueError(f"recorder files have different rates: {rates}")
-    return rates.pop(), np.concatenate(parts)
+    return rates.pop(), np.concatenate(parts), [len(x) for x in parts]
+
+
+def start_time(path: Path) -> datetime | None:
+    """A WAV file's start time: GUANO "Timestamp:" if present, else YYYYMMDD_HHMMSS in the file name."""
+    with open(path, "rb") as f:
+        f.seek(12)
+        while (head := f.read(8)) and len(head) == 8:
+            cid, size = head[:4], int.from_bytes(head[4:], "little")
+            if cid == b"guan":
+                m = re.search(r"^Timestamp:\s*(\S+)", f.read(size).decode("utf-8", "replace"), re.M)
+                if m:
+                    try:
+                        return boardlog.parse_time(m[1]).replace(tzinfo=None)
+                    except ValueError:
+                        pass
+                break
+            f.seek(size + size % 2, 1)
+    m = re.search(r"(\d{8})_(\d{6})", path.name)
+    return datetime.strptime(m[1] + m[2], "%Y%m%d%H%M%S") if m else None
+
+
+def continuity(paths: list[Path], fs: int, n_samples: list[int]) -> dict:
+    """Amendment A6: gaps between consecutive Song Meter files, start time of the next minus start + length
+    (from the header sample count) of the previous. Bug check (3) cannot see such a gap."""
+    t = [start_time(p) for p in paths]
+    files = [
+        {"file": p.name, "samples": n, "seconds": round(n / fs, 3), "start": None if s is None else s.isoformat()}
+        for p, n, s in zip(paths, n_samples, t)
+    ]
+    if len(paths) == 1:
+        return {"pass": True, "files": files, "gaps_s": [], "note": "one file: nothing joined"}
+    if None in t:
+        return {"pass": False, "files": files, "gaps_s": None, "note": "start time missing: continuity not checkable"}
+    gaps = [round((t[i + 1] - t[i]).total_seconds() - n_samples[i] / fs, 3) for i in range(len(t) - 1)]
+    return {
+        "pass": all(abs(g) <= GAP_TOL_S for g in gaps),
+        "files": files,
+        "gaps_s": gaps,
+        "rule": f"|gap| <= {GAP_TOL_S} s between consecutive files (start times have 1-s resolution)",
+    }
 
 
 def read_board(session: Path) -> dict:
@@ -237,7 +286,8 @@ class HostInt8:
         from mcu.board_pcm_test import DEPLOY, N_FEAT, TRUNK_ONNX, host_models, quantize_input, tflite_run
 
         _, self.it, self.mel = host_models()
-        self.codes = [str(c) for c in np.load(DEPLOY / "pack_jp_focal.npz", allow_pickle=True)["codes"]]
+        pack = np.load(DEPLOY / "pack_jp_focal.npz", allow_pickle=True)  # the output layer of the flashed model
+        self.codes, self.W, self.b = [str(c) for c in pack["codes"]], pack["W"].astype(np.float32), pack["b"]
         self.scale, self.zp = next(d for d in self.it.get_output_details() if d["shape"][-1] == N_FEAT)["quantization"]
         self._q, self._run = quantize_input, tflite_run
         self._emb = lambda f, s, z: embedding_from_feature(TRUNK_ONNX, f, s, z)
@@ -245,6 +295,12 @@ class HostInt8:
     def run(self, pcm16: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         out = [self._run(self.it, self._q(self.it, self.mel(pcm16[i : i + 32]))) for i in range(0, len(pcm16), 32)]
         return np.concatenate([o[0] for o in out]), np.concatenate([o[1] for o in out])
+
+    def classify(self, feat: np.ndarray, scale: float, zp: int) -> np.ndarray:
+        """Class probabilities from an int8 feature: softmax of the float output layer on the dequantised feature."""
+        z = ((feat.astype(np.float32) - zp) * scale) @ self.W.T + self.b
+        z = np.exp(z - z.max(1, keepdims=True))
+        return z / z.sum(1, keepdims=True)
 
     def embed(self, feat: np.ndarray, scale: float | None = None, zp: int | None = None) -> np.ndarray:
         return np.asarray(
@@ -290,7 +346,7 @@ def analyse(board_dir: Path, sm_paths: list[Path], playlist: Path, manifest: Pat
     fs_x, x, rows = load_playlist(playlist, manifest)
     board = read_board(board_dir)
     rate = board["rate"]
-    fs_sm, y_sm = read_recorder(sm_paths)
+    fs_sm, y_sm, n_sm = read_recorder(sm_paths)
     y_b = board["audio"].astype(np.float32) / 32768.0
     fit_b = align(y_b, rate, x, fs_x, rows)
     fit_s = align(y_sm, fs_sm, x, fs_x, rows)
@@ -300,6 +356,8 @@ def analyse(board_dir: Path, sm_paths: list[Path], playlist: Path, manifest: Pat
     fr = frame_s(rate)
     res = {
         "run": "mcumic_v1",
+        "registration": "experiments.tsv mcumic_v1 with AMENDMENT 2026-12-04 (A1-A6)",
+        "playlist_note": "each WABAD window peak-normalised to -3 dBFS in the playlist (A5)",
         "inputs": {
             "board": str(board_dir),
             "songmeter": [str(p) for p in sm_paths],
@@ -314,25 +372,27 @@ def analyse(board_dir: Path, sm_paths: list[Path], playlist: Path, manifest: Pat
     }
     checks = {}
 
-    # (1) host int8 on the board's own stored audio reproduces the stored features
+    # (1) amendment A1: board vs host int8 on the board's own stored audio (the mcuboard_v1 bound). The board
+    # stores features, not probabilities, so both top classes come from the same float output layer applied to
+    # the dequantised feature (board: header scale / zero point; host: the TFLite output quantisation)
     _, f_host = model.run(board["pcm"])
+    hs, hz = board["header"]["feature_scale"], board["header"]["feature_zero_point"]
+    top_b = model.classify(board["feature"], hs, hz).argmax(1)
+    top_h = model.classify(f_host, model.scale, model.zp).argmax(1)
+    c1 = cos(model.embed(board["feature"], hs, hz), model.embed(f_host))
     dq = np.abs(board["feature"].astype(np.int16) - f_host.astype(np.int16))
-    within = (dq <= FEAT_LSB).mean(1)
-    e_board, e_host = (
-        model.embed(board["feature"], board["header"]["feature_scale"], board["header"]["feature_zero_point"]),
-        model.embed(f_host),
-    )
-    checks["1_board_features_reproduced"] = {
-        "pass": bool((within >= FEAT_FRAC).all()),
-        "rule": f"every window within {FEAT_LSB} LSB on >= {FEAT_FRAC} of values",
-        "n_windows": len(within),
-        "n_windows_failing": int((within < FEAT_FRAC).sum()),
-        "within1_frac_min": round(float(within.min()), 4),
-        "within1_frac_all": round(float((dq <= 1).mean()), 4),
-        "identical_frac_all": round(float((dq == 0).mean()), 4),
-        "max_abs_dq": int(dq.max()),
-        "emb_cos_board_vs_host": stats(cos(e_board, e_host)),
-        "failing_windows": np.flatnonzero(within < FEAT_FRAC)[:20].tolist(),
+    agree1 = float((top_b == top_h).mean())
+    checks["1_board_vs_host_int8"] = {
+        "pass": bool(agree1 >= TOP1_MIN and c1.mean() >= EMB_COS_MIN),
+        "rule": f"top-class agreement >= {TOP1_MIN} and mean restored-embedding cosine >= {EMB_COS_MIN}",
+        "n_windows": len(c1),
+        "top1_agreement": round(agree1, 4),
+        "emb_cos": stats(c1),
+        "reported_not_gated": {
+            "within1_lsb_frac": round(float((dq <= 1).mean()), 4),
+            "identical_frac": round(float((dq == 0).mean()), 4),
+            "max_abs_dq": int(dq.max()),
+        },
     }
 
     # (4) every playlist item lies wholly in stored board windows
@@ -382,29 +442,36 @@ def analyse(board_dir: Path, sm_paths: list[Path], playlist: Path, manifest: Pat
         "fit_a": fit_self["a"],
         "fit_b": fit_self["b"],
     }
+    checks["A6_songmeter_continuity"] = continuity(list(sm_paths), fs_sm, n_sm)
     res["bug_checks"] = {k: checks[k] for k in sorted(checks)}
     res["all_bug_checks_pass"] = all(c["pass"] for c in checks.values())
 
-    # (a), (b)
+    # (a) on all windows (blocks A and B); (b) on the windows whose species is in the board's list (A2)
     codes = list(model.codes)
+    other = codes.index("other") if "other" in codes else -1
     in_list = [(i, codes.index(r["species"])) for i, r in enumerate(win_rows) if r["species"] in codes]
     ii, cc = (np.array(v, int) for v in zip(*in_list)) if in_list else (np.zeros(0, int),) * 2
+    sp_top = ii[top["clean"][ii] != other]  # clean source's top class is a species
+    ot_top = ii[top["clean"][ii] == other]
     ra, rb = {}, {}
     for k in ("songmeter", "board"):
-        c = cos(emb[k], emb["clean"])
-        ra[k] = stats(c)
+        ra[k] = stats(cos(emb[k], emb["clean"]))
         agree = top[k] == top["clean"]
         rb[k] = {
-            "top1_agreement": round(float(agree.mean()), 4),
+            "top1_agreement": round(float(agree[sp_top].mean()), 4) if len(sp_top) else None,
+            "agreement_on_other": round(float(agree[ot_top].mean()), 4) if len(ot_top) else None,
             "recall_at_0.1": round(float((out[k][0][ii, cc] > P_FIRE).mean()), 4) if len(ii) else None,
-            "top1_agreement_in_list_windows": round(float(agree[ii].mean()), 4) if len(ii) else None,
         }
     rb["clean_recall_at_0.1"] = round(float((out["clean"][0][ii, cc] > P_FIRE).mean()), 4) if len(ii) else None
-    rb["clean_top1_other_frac"] = (
-        round(float((top["clean"] == codes.index("other")).mean()), 4) if "other" in codes else None
+    rb["n_windows"] = len(ii)
+    rb["n_windows_clean_top_species"], rb["n_windows_clean_top_other"] = len(sp_top), len(ot_top)
+    rb["n_species"] = len({win_rows[i]["species"] for i in ii})
+    rb["n_windows_by_block"] = {blk: sum(win_rows[i].get("block") == blk for i in ii) for blk in ("A", "B")}
+    rb["rule"] = (
+        "windows of blocks A and B whose species is in the board's list; top-class agreement counted "
+        "where the clean source's top class is a species, agreement on 'other' separately (A2)"
     )
-    rb["n_windows"], rb["n_windows_species_in_model"] = len(win_rows), len(ii)
-    rb["n_species_in_model"] = len({win_rows[i]["species"] for i in ii})
+    ra["n_windows"] = len(win_rows)
     ra["median_cos_board_minus_songmeter"] = round(ra["board"]["median"] - ra["songmeter"]["median"], 4)
 
     # (c), (d)
@@ -419,6 +486,8 @@ def analyse(board_dir: Path, sm_paths: list[Path], playlist: Path, manifest: Pat
     rel_n = rel - rel[k1]
     mid = [i for i, b in enumerate(BANDS) if 500 <= b <= 8000]
     rc = {
+        "rule": "relative response referenced to the 1 kHz band (0 dB there), the +-6 dB read on that curve; "
+        "unreferenced difference alongside; both with the noise floor (speaker silent) subtracted (A3)",
         "bands_hz": list(BANDS),
         "relative_db": np.round(rel, 2).tolist(),
         "relative_db_norm_1k": np.round(rel_n, 2).tolist(),
@@ -427,6 +496,7 @@ def analyse(board_dir: Path, sm_paths: list[Path], playlist: Path, manifest: Pat
     }
     tone = {k: round(float(v["tone"][k1] - v["silence"][k1]), 2) for k, v in spec.items()}
     rd = {
+        "rule": "tone level and floor taken in the third-octave band at 1 kHz (A4)",
         "tone_minus_floor_db": tone,
         "board_minus_songmeter_db": round(tone["board"] - tone["songmeter"], 2),
         "band_hz": [round(CENTRES[k1] * 2 ** (-1 / 6), 1), round(CENTRES[k1] * 2 ** (1 / 6), 1)],
@@ -462,12 +532,19 @@ def analyse(board_dir: Path, sm_paths: list[Path], playlist: Path, manifest: Pat
         "top1_agreement": bd["top1_agreement"] / sm["top1_agreement"] if sm["top1_agreement"] else None,
         "recall_at_0.1": bd["recall_at_0.1"] / sm["recall_at_0.1"] if sm["recall_at_0.1"] else None,
     }
-    word = None
-    if res["all_bug_checks_pass"] and None not in ratios.values():
+    word, why = None, None
+    if not res["all_bug_checks_pass"]:
+        why = "a bug check failed"
+    elif rb["n_windows"] < MIN_B_WINDOWS:
+        why = f"only {rb['n_windows']} windows of species in the board's list (< {MIN_B_WINDOWS}, A2)"
+    elif None in ratios.values():
+        why = "a ratio is undefined (Song Meter value 0 or no windows)"
+    else:
         word = next(w for thr, w in WORDING if min(ratios.values()) >= thr)
     res["gate"] = {
         "ratio_board_over_songmeter": {k: None if v is None else round(v, 4) for k, v in ratios.items()},
         "wording": word,
+        "no_wording_reason": why,
     }
     if None not in ratios.values():
         res["expectation"] = {
@@ -497,8 +574,6 @@ def main() -> None:
     ap.add_argument("--manifest", type=Path, default=d / "manifest.csv")
     ap.add_argument("--out", type=Path, default=RESULTS / "mcumic_v1.json")
     args = ap.parse_args()
-    if len(args.songmeter) > 1:
-        print(f"note: {len(args.songmeter)} Song Meter files are joined end to end (assumed contiguous)")
     res = analyse(args.board, sorted(args.songmeter), args.playlist, args.manifest, HostInt8())
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(res, indent=1))

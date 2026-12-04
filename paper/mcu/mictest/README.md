@@ -1,9 +1,10 @@
 # mcumic_v1: board microphone vs Song Meter Micro 2 (desk test)
 
-Pre-registered test `mcumic_v1` (2026-12-04). A Bluetooth speaker plays one playlist; the board and a Song
-Meter Micro 2 record it side by side. `make_playlist.py` builds the playlist (32.4 min), `analyse_mictest.py` computes the
-registered readouts and bug checks, `selftest_mictest.py` runs the analysis on two simulated devices
-(`tests/test_mictest.py` is its fast offline version). Files live in `DISTILL_ROOT/mcumic_v1/`.
+Pre-registered test `mcumic_v1` (2026-12-04, with its amendment A1-A6 of the same day). A Bluetooth speaker
+plays one playlist; the board and a Song Meter Micro 2 record it side by side. `make_playlist.py` builds the
+playlist (52.4 min; block A = the 300 registered WABAD windows, block B = 200 windows of species in the
+board's list; each window peak-normalised to -3 dBFS), `analyse_mictest.py` computes the readouts and bug
+checks, `selftest_mictest.py` tests it on two simulated devices. Files live in `DISTILL_ROOT/mcumic_v1/`.
 
 **How the board's audio is handled.** The PDM microphone runs at the rate measured at boot (31,250 Hz on
 our board; `rate_hz` in the log header). The firmware feeds 25 DMA transfers of 6,400 samples = 160,000
@@ -31,7 +32,7 @@ resampled to `rate_hz`. The board's stored features are used only for bug check 
    comfortable (about 70 dB(A) at the recorders if a meter is at hand). Then stop, rewind and do not change
    the volume again.
 3. Start the Song Meter recording. Power the board (USB power bank or charger) and wait 30 s.
-4. Play `playlist.wav` from the start to the end (32.4 min) without touching anything.
+4. Play `playlist.wav` from the start to the end (52.4 min) without touching anything.
 5. Wait 10 s after the last chirps, stop the Song Meter, then unplug the board.
 
 ## Copy back
@@ -44,10 +45,15 @@ resampled to `rate_hz`. The board's stored features are used only for bug check 
 ```
 python mcu/mictest/analyse_mictest.py --board /path/KL0003 --songmeter /path/SMM*.wav
 ```
-Writes `results/mcumic_v1.json` (readouts (a)-(e), bug checks (1)-(4), gate wording). It exits with
-status 1 and names the failed check if any bug check fails; then the readouts are not to be read.
-Several Song Meter files are joined in name order and assumed contiguous.
+Writes `results/mcumic_v1.json`: readouts (a)-(e), bug checks (1)-(4), the Song Meter continuity check and
+the gate wording. Bug check (1) is the mcuboard_v1 bound (A1): board vs host int8 on the board's stored audio,
+top-class agreement >= 0.98 and mean restored-embedding cosine >= 0.98; the within-1-LSB share is reported,
+not gated. Readout (b) uses the windows of A and B whose species is in the board's list (no wording class
+below 100). The relative response is referenced to the 1 kHz band (A3); tone and floor are taken in the 1-kHz
+third-octave band (A4). Several Song Meter files are joined in name order; bug check (3) cannot see a gap
+inside the recording, so their continuity is checked from header sample counts and start times (file name
+`..._YYYYMMDD_HHMMSS` or GUANO `Timestamp`), A6. Exit status 1 names any failed check; then the readouts are
+not to be read.
 
-Self-tests: `python mcu/mictest/selftest_mictest.py` (registered playlist, about 1 min; writes
-`DISTILL_ROOT/mcumic_v1/selftest/selftest.json`) and `python -m unittest tests.test_mictest` (repository root).
-Rebuild the playlist with `python mcu/mictest/make_playlist.py` (deterministic, seed 0).
+Self-tests: `python mcu/mictest/selftest_mictest.py` (registered playlist, a few minutes; `selftest/selftest.json`)
+and `python -m unittest tests.test_mictest`. Playlist: `python mcu/mictest/make_playlist.py` (seed 0).

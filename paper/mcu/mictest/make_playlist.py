@@ -3,16 +3,20 @@
 
 One 48-kHz mono 16-bit WAV for a Bluetooth speaker, items in the registered order:
   start sync chirps (3 up-sweeps), 60 s silence, 60 s pink noise, 10 s 1-kHz tone,
-  300 annotated 5-s WABAD windows (1 s gap after each), end sync chirps (3 down-sweeps).
+  block A: 300 annotated 5-s WABAD windows, block B: up to 200 more of species in the board's list
+  (1 s gap after each window), end sync chirps (3 down-sweeps).
 Every item gets 10-ms raised-cosine fades; 1 s of silence separates the items and pads both ends.
-Levels: chirps and each WABAD window peak at -3 dBFS (each window is peak-normalised on its own, so
-quiet soundscapes stay audible over the room), pink noise peaks at -3 dBFS, the tone at -6 dBFS.
+Levels: each WABAD window is peak-normalised to -3 dBFS (amendment A5), so quiet soundscapes stay audible
+over the room; chirps and pink noise peak at -3 dBFS, the tone at -6 dBFS.
 
 WABAD windows (seed 0): all 60,158 windows of the WABAD manifest; eligible where the Perch 2.0 teacher's
 top class over the 1,189 WABAD codes is one of the window's annotated species and its full-vocabulary
 softmax probability (exp(logit - logsumexp over all classes), DISTILL_ROOT/revstats_lse/WABAD) is > 0.5
 (p > 0.5 also makes it the top class of the whole vocabulary). The eligible windows are shuffled with
-numpy default_rng(0) and taken in that order, skipping a window whose species already has 3, until 300.
+numpy default_rng(0) and taken in that order, skipping a window whose species already has 3, until 300
+(block A, as registered). Block B (amendment A2): the eligible windows whose species is one of the 317 species
+of the board's list (data_prep/jp_list.json) and that are not in block A, shuffled with a fresh
+default_rng(0), taken in that order with at most 10 per species, until 200 (or the pool runs out).
 
   python mcu/mictest/make_playlist.py      # -> DISTILL_ROOT/mcumic_v1/{playlist.wav, manifest.csv}
 """
@@ -37,9 +41,11 @@ START_CHIRPS, END_CHIRPS = (0.0, 1.5, 3.5), (0.0, 2.0, 3.0)
 FADE_S = 0.01
 PEAK, TONE_PEAK = 10 ** (-3 / 20), 10 ** (-6 / 20)
 N_WINDOWS, PER_SPECIES, P_MIN, SEED = 300, 3, 0.5, 0
+N_B, PER_SPECIES_B = 200, 10  # block B (amendment A2)
 COLUMNS = [
     "item",
     "kind",
+    "block",
     "start_sample",
     "end_sample",
     "start_s",
@@ -128,11 +134,23 @@ def save(out: Path, x: np.ndarray, rows: list[dict]) -> None:
         w.writerows(rows)
 
 
+def draw(candidates: np.ndarray, species: list[str], cap: int, n: int) -> list[int]:
+    """Shuffle (default_rng(SEED)), then take in order with at most cap per species, up to n."""
+    picked, per = [], Counter()
+    for i in np.random.default_rng(SEED).permutation(candidates):
+        if per[species[i]] < cap:
+            per[species[i]] += 1
+            picked.append(int(i))
+            if len(picked) == n:
+                break
+    return picked
+
+
 def select_windows() -> tuple[list[dict], dict]:
-    """The registered draw: (metadata of the 300 windows in playlist order, counts at each step)."""
+    """The registered draw: (metadata of the block A then block B windows in playlist order, counts)."""
     import pandas as pd
 
-    from common.config import DATA_ROOT, DISTILL_ROOT
+    from common.config import DATA_ROOT, DISTILL_ROOT, jp_list
     from common.scoring import load_parts
 
     lse_dir = DISTILL_ROOT / "revstats_lse/WABAD"
@@ -145,21 +163,20 @@ def select_windows() -> tuple[list[dict], dict]:
     p = np.exp(logits[np.arange(len(top)), top] - t["lse"])
     in_labels = np.array([codes[k] in labs for k, labs in zip(top, man["labels"])])
     ok = in_labels & (p > P_MIN)
-    picked, per = [], Counter()
-    for i in np.random.default_rng(SEED).permutation(np.flatnonzero(ok)):
-        sp = codes[top[i]]
-        if per[sp] < PER_SPECIES:
-            per[sp] += 1
-            picked.append(i)
-            if len(picked) == N_WINDOWS:
-                break
+    sp = [codes[k] for k in top]
+    picked = draw(np.flatnonzero(ok), sp, PER_SPECIES, N_WINDOWS)
     assert len(picked) == N_WINDOWS, len(picked)
+    board_list = {r["species"] for r in jp_list()}
+    in_list = np.array([s in board_list for s in sp])
+    pool_b = np.setdiff1d(np.flatnonzero(ok & in_list), picked)
+    picked_b = draw(pool_b, sp, PER_SPECIES_B, N_B)
     meta = []
-    for i in picked:
+    for i, block in [(i, "A") for i in picked] + [(i, "B") for i in picked_b]:
         wid = t["ids"][i]
         rec, k = wid.rsplit("_", 1)
         meta.append(
             {
+                "block": block,
                 "source": rec,
                 "source_offset_s": int(k) * WIN_S,
                 "species": codes[top[i]],
@@ -180,8 +197,19 @@ def select_windows() -> tuple[list[dict], dict]:
             sum(min(v, PER_SPECIES) for v in Counter(codes[k] for k in top[ok]).values())
         ),
         "selected": len(picked),
-        "selected_species": len(per),
-        "selected_sites": len({m["site"] for m in meta}),
+        "selected_species": len({sp[i] for i in picked}),
+        "selected_sites": len({m["site"] for m in meta if m["block"] == "A"}),
+        "A_windows_species_in_board_list": int(in_list[picked].sum()),
+        "B_eligible_in_board_list": int((ok & in_list).sum()),
+        "B_eligible_not_in_A": len(pool_b),
+        "B_eligible_species": len({sp[i] for i in pool_b}),
+        "B_pool_at_most_10_per_species": int(
+            sum(min(v, PER_SPECIES_B) for v in Counter(sp[i] for i in pool_b).values())
+        ),
+        "B_selected": len(picked_b),
+        "B_selected_species": len({sp[i] for i in picked_b}),
+        "B_selected_sites": len({m["site"] for m in meta if m["block"] == "B"}),
+        "B_windows_per_species": dict(sorted(Counter(sp[i] for i in picked_b).items(), key=lambda kv: -kv[1])),
     }
     return meta, counts
 
