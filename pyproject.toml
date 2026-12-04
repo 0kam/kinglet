@@ -24,6 +24,7 @@ classifiers = [
 Homepage = "https://github.com/0kam/kinglet"
 Releases = "https://github.com/0kam/kinglet/releases"
 "Model Card" = "https://github.com/0kam/kinglet/blob/main/MODEL_CARD.md"
+Changelog = "https://github.com/0kam/kinglet/blob/main/CHANGELOG.md"
 
 [project.scripts]
 kinglet = "kinglet.cli:main"

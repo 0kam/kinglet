@@ -1,0 +1,16 @@
+cff-version: 1.2.0
+message: "If you use Kinglet, please cite it as below."
+title: "Kinglet: bioacoustic models distilled from Perch 2.0"
+type: software
+authors:
+  - family-names: Okamoto
+    given-names: Ryotaro
+version: 0.5.0.dev0
+license: Apache-2.0
+repository-code: "https://github.com/0kam/kinglet"
+keywords:
+  - bioacoustics
+  - birds
+  - passive acoustic monitoring
+  - knowledge distillation
+  - onnx

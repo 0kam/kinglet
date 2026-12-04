@@ -1,6 +1,9 @@
-# Kinglet Model Card (v0.4.0)
+# Kinglet Model Card (models v0.4.0)
 
 ## Overview
+
+The models are those of release v0.4.0; package v0.5 runs them unchanged. Changes between versions
+are in CHANGELOG.md.
 
 Kinglet models are CPU-first bioacoustic models knowledge-distilled from Perch 2.0 (Google,
 Apache-2.0). Since v0.3 a model is a **trunk** plus a **regional head pack** ("distill once, fold
@@ -26,62 +29,6 @@ in its own process. Kinglet: FFT front end and the exact Japan pack (full 14,795
 at the listed species); the compact pack runs within 5% of it. BirdNET: consecutive 3-s segments,
 as used by default. The ratio to Perch 2.0 depends on the machine: 8–15x (B), 17–29x (S) and
 21–53x (XS). Values vary by about 10% with the state of a machine.
-
-## What changed in v0.4.0
-
-The trunk weights, the headpacks, the prebuilt Japan packs, the species list, the reliability table
-and the sound-group thresholds are identical to v0.3.2 (renamed). Changed:
-
-- **Embeddings are L2-normalised by default** (breaking). `Kinglet.run`,
-  `kinglet.embedding_from_feature` and `kinglet analyze --embeddings` return unit-length
-  embeddings; `normalize=False` gives the raw output of v0.3. The raw embedding is about 8–12 times
-  as long as a Perch 2.0 embedding and varies in length between windows, which cost up to 8.5 points
-  of the retrieval ratio to Perch when ranked by inner product (the Perch Hoplite search index) and
-  weakened the effective penalty of classifiers fitted on it. Directions, and so cosine
-  similarities, are unchanged. When combining Kinglet with Perch 2.0 embeddings, L2-normalise the
-  Perch embeddings too.
-- **FFT front end**: `.power.onnx` trunks take the power spectrogram, which
-  `kinglet.power_spectrogram` computes with numpy; `Kinglet` accepts either input. On 2,048 WABAD
-  windows they match the training pipeline at embedding cosine ≥ 0.9999997.
-- **Waveform trunks re-exported** (fix): the v0.3 `.onnx` trunks computed the angles of their DFT
-  basis in float32. On a loud, clipped window with empty high bands this moved the spectrogram
-  enough to lower the embedding cosine to the training pipeline to 0.9990–0.9999 (one of 2,048
-  WABAD windows). The v0.4.0 `.onnx` trunks use a float64 basis and agree with the `.power.onnx`
-  trunks at cosine ≥ 0.9999998. The `.gemm-mel.onnx` trunks were not affected.
-- **`kinglet build-pack` writes exact packs by default** (the full 14,795-way softmax read at the
-  listed species); `--compact` keeps the ~2 MB approximate pack. Existing packs keep working.
-
-## What changed in v0.3.2
-
-The trunks, the species rows of every pack and the sound-group thresholds are identical to v0.3.1,
-and v0.3.1 packs keep working. Rebuilt or added:
-
-- **packs and headpacks** are rebuilt: the calibration features behind the "other" row are
-  held-out validation recordings of the public training corpora. On the WABAD windows the v0.3.1
-  and v0.3.2 Japan packs differ on "any species ≥ 0.1" in 0.8–1.0% of windows.
-- **the `music` group is removed**: it proved unreliable. Its classes fold into "other"
-  (v0.3.1 packs still report a `music` score — ignore it).
-- `kinglet.embedding_from_feature` restores the Perch-space embedding from a stored trunk feature,
-  and `kinglet build-pack --region` fetches a regional species list.
-- The sound-group and open-set measurements in this card are now made on public data.
-
-## What changed vs v0.2.0: full-vocabulary distillation + regional folding
-
-v0.2 distilled the teacher's softmax already folded onto 317 Japanese species + background, so the
-student only ever knew Japan. v0.3 distills the **unfolded 14,795-class softmax** (teacher targets
-only, no human labels; training data grew from ~76k to ~460k recordings by adding BirdSet XCL) and
-folds at deployment time. Folding a pack takes seconds on a laptop (`kinglet build-pack`) and needs
-no audio: species rows slice exactly from the full head; the "other" row is a ridge fit of the exact
-out-of-pack logsumexp on calibration trunk features shipped with the release.
-
-Folding at deployment time adds:
-
-- **any-region deployment**: fold the same trunk onto any species list. On BirdSet soundscapes
-  (regions never seen by our pipeline, scored with folded packs): Powdermill (48 spp, dawn chorus)
-  cmAP B 0.484 / S 0.463 / XS 0.445; High Sierra (21 spp) 0.518 / 0.501 / 0.487. Teacher folded
-  the same way: 0.540 / 0.527. BirdNET V2.4: 0.576 / 0.498. Kinglet-B reaches ~94% of the folded
-  teacher's mean; capacity ordering is monotone (XS < S < B on every region metric).
-- **sound groups** (below), including a human-voice flag that needs no extra training.
 
 ## Sound groups
 
@@ -133,19 +80,62 @@ a catch-all and ships without a threshold (score exposed in the Python API; the 
 Per tier: `kinglet-<t>-v0.4.0.power.onnx` (trunk, power-spectrogram input; use from Python),
 `.onnx` (waveform input) and `.gemm-mel.onnx` (waveform input, faster on some ARM CPUs), `.pack-jp.npz`
 (prebuilt compact Japan pack: 317 species + 146 group rows + other), `.headpack.npz` (full head +
-calibration features, needed for `kinglet build-pack`). Shared:
+calibration features). Shared:
 `kinglet-v0.4.0.species-jp.csv` (the JP species list with authoritative vocabulary indices),
 `kinglet-v0.4.0.reliability.csv` (per-class reliability tiers, below).
-v0.2 single-file models (logits in the graph) are not supported by the v0.3 package.
+v0.2 single-file models (logits in the graph) are not supported by the v0.3 package and later.
+
+Since v0.5 the package downloads what it needs from the GitHub release on first use (the `.power.onnx`
+trunk, the `.headpack.npz` and the JP list, checked by SHA-256) and folds the exact head in memory:
 
 ```
-kinglet build-pack --headpack kinglet-s-v0.4.0.headpack.npz --species kinglet-v0.4.0.species-jp.csv --out jp.npz
-kinglet analyze recordings/ --model kinglet-s-v0.4.0.power.onnx --pack jp.npz
+kinglet analyze recordings/ --model s --species JP      # or --species my_list.csv; no list: every class
 ```
 
-`build-pack` writes an exact pack by default (the full head, 26–38 MB; scores are the full softmax
-read at the listed species); `--compact` writes the ~2 MB approximate pack with the ridge "other"
-row (as the prebuilt `.pack-jp.npz`) for microcontrollers and low-memory use.
+`kinglet build-pack` still writes a pack file: the exact pack by default (the full head, 26–38 MB;
+scores are the full softmax read at the listed species), or with `--compact` the ~2 MB approximate pack
+with the ridge "other" row (as the prebuilt `.pack-jp.npz`) for microcontrollers and low-memory use.
+`kinglet analyze --model FILE --pack FILE` runs any trunk with any pack, as in v0.4.
+
+## Model inputs and outputs
+
+- Input `waveform`: float32 `(batch, 160000)` — 5 s, 32 kHz, mono, amplitude in [-1, 1]; or, for the
+  `.power.onnx` trunks, `power`: float32 `(batch, 501, 513)` — the power spectrogram of that window,
+  `kinglet.power_spectrogram(waveform)` (1024-point FFT, hop 320, periodic Hann, centred frames with
+  reflect padding). Same network and outputs; in Python the FFT is faster than the waveform trunk's
+  in-graph DFT matrix product. `Kinglet` accepts either trunk.
+- Output `embedding`: `(batch, 1536)` — projection into the Perch 2.0 embedding space. Since v0.4.0
+  `Kinglet.run`, `Kinglet.analyze`, `kinglet.embedding_from_feature` and `kinglet analyze --embeddings` return it
+  **L2-normalised** (unit length). The network's raw output (the ONNX `embedding` tensor, or
+  `normalize=False`) is about 8–12 times as long as a Perch 2.0 embedding and varies in length
+  between windows: ranked by raw inner product, as the Perch Hoplite search index ranks, Kinglet
+  retrieval on WABAD lost up to 8.5 points of its ratio to Perch, and classifiers fitted on raw
+  Kinglet embeddings with a fixed penalty kept 86–91% of Perch's cmAP instead of 96–101%. Unit
+  length removes both; cosine similarities do not change. When you combine the two models (a shared
+  archive, a classifier trained on Perch), L2-normalise the Perch 2.0 embeddings too.
+- Output `feature`: `(batch, d)` — the trunk feature; scores = `softmax(feature @ W.T + b)` with
+  `W, b` from the pack `.npz`, background column dropped (this is what `Kinglet.run` does).
+  Row order: pack `codes` (species, then group-member classes, then "other"). An exact pack
+  stores the full head as `W, b` and the full-head column of each pack row in `cols`; its scores
+  are `softmax(feature @ W.T + b)[:, cols]`. `kinglet.pack.fold` returns the same fields in memory.
+- A device that stores the trunk feature instead of the embedding (e.g. a microcontroller build
+  logging the int8 feature, 1 byte per dimension) loses nothing: the embedding is one linear layer
+  on top of the feature, and `kinglet.embedding_from_feature` applies it on the host
+  (`pip install kinglet-bio[mcu]`):
+
+  ```python
+  import kinglet
+  emb = kinglet.embedding_from_feature("kinglet-xs-v0.4.0.power.onnx", feature_int8, scale, zero_point)  # (n, 1536)
+  ```
+
+  `scale` and `zero_point` are the quantisation parameters of the device model's feature tensor
+  (omit both for float features). Measured for Kinglet-XS with an int8 trunk on the 60,158 WABAD
+  windows: cosine 0.990 between the restored and the fp32 embedding, and few-shot retrieval,
+  linear-probe and cross-space readouts all within 1.5% of the fp32 model.
+- `kinglet export-perch` (`kinglet.perch.export_perch`) writes a waveform trunk and its full head as one
+  ONNX file in the input/output layout of the community Perch 2.0 ONNX: input `inputs` (batch, 160000);
+  outputs `embedding` (unit length), `spatial_embedding` (the trunk's last feature map), `spectrogram`
+  (the trunk's log-mel spectrogram, frames x mel bins) and `label` (logits over the 14,795 classes).
 
 ## Per-class reliability tiers
 
@@ -243,15 +233,15 @@ fold flags). The public benchmark results above use the exact fold.
   can shift by up to ~0.5 vs the exact fold, and with a pack for the local species list about one
   in ten windows that the exact fold would flag at 0.1 falls below the threshold (see Evaluation).
   This applies to compact packs only (`--compact`, the prebuilt `.pack-jp.npz`); on a computer
-  use the default exact pack from `kinglet build-pack`.
+  use `kinglet analyze --species` (or an exact pack from `kinglet build-pack`).
 - human_voice catches clear voices and misses faint ones: about half of the audible voices in
   WABAD pass undetected at the shipped threshold (see Sound groups). It reduces privacy exposure
   but does not remove it; use a dedicated voice activity detector when that matters.
 - Group TPRs were measured on FSD50K eval clips (the closest public match to the training
   distribution), not on field recordings of the events themselves. geophony and vehicle are
   provisional features with limited performance: they miss faint events by design.
-- Species outside your pack's list fold into "other" and are never reported; build the pack with
-  every species you may encounter.
+- Species outside your species list fold into "other" and are never reported; list every species
+  you may encounter. Without a list every class is reported, including species of other regions.
 - Region folding is evaluated on WABAD (72 sites) and seven BirdSet soundscape sets; for regions
   and taxa they do not cover, the claim rests on the teacher's own generality. The reliability
   tiers show which classes had training recordings, not how accurate they are.
