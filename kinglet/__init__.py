@@ -158,7 +158,9 @@ def common_names(lang: str = "en", path: str | Path | None = None) -> tuple[dict
         with gzip.open(path, "rt", encoding="utf-8", newline="") as f:
             idx, lab = _read_names(f, lang)
     except (OSError, DownloadError) as e:  # missing or damaged file, failed download, no network
-        warnings.warn(f"common names in {lang!r} are not available ({e}); using English names", stacklevel=2)
+        reason = str(e).replace(", or run `kinglet download` where there is one", "")  # that hint is for models
+        warnings.warn(f"common names in {lang!r} are not available ({reason}); using English names "
+                      "(--names-file takes a local copy)", stacklevel=2)
         return by_index, by_label
     return by_index | idx, by_label | lab
 
