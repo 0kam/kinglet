@@ -5,6 +5,7 @@ Run: python -m unittest discover tests"""
 import contextlib
 import csv
 import io
+import os
 import shutil
 import tempfile
 import unittest
@@ -54,6 +55,16 @@ class Blocks(unittest.TestCase):
                     self.assertTrue(all(len(b[0]) <= block for b in blocks))
                     np.testing.assert_array_equal(np.concatenate([b[0] for b in blocks]), starts)
                     np.testing.assert_array_equal(np.concatenate([b[1] for b in blocks]), wins)
+
+
+class Hop(unittest.TestCase):
+    def test_hop_below_one_sample_is_refused(self):
+        """A hop of 0 (or under one sample) used to loop for ever."""
+        for hop in (0, 1e-6, -5):
+            with self.assertRaises(ValueError):
+                kinglet.windows(np.zeros(WIN, np.float32), hop)
+            with self.assertRaises(ValueError):
+                next(kinglet.stream("rec.wav", hop))  # refused before ffmpeg starts
 
 
 def write_wav(path: Path, samples: np.ndarray, rate: int) -> None:
@@ -242,11 +253,6 @@ class Analyze(unittest.TestCase):
         self.assertEqual(rows, [["file", "start_s", "end_s", "label", "scientific_name", "japanese_name", "score",
                                  "common_name"], ["rec.wav", "0.0", "5.0", "aaa1", "Aus bus", "", "1.000", "Ay"]])
 
-    def test_csv_out_holds_one_table(self):
-        with tempfile.TemporaryDirectory() as d, self.assertRaises(SystemExit) as cm:
-            run_analyze({}, "rec.wav", "--format", "raven", "--out", str(Path(d) / "x.csv"))
-        self.assertIn("give a folder for raven", cm.exception.code)
-
     def test_same_file_name_in_two_folders(self):
         """Recorders that reuse file names: rows and embedding files stay apart (v0.4 kept the name only)."""
         a, b = np.zeros(WIN, np.float32), np.zeros(WIN, np.float32)
@@ -329,6 +335,49 @@ class Analyze(unittest.TestCase):
                     run_analyze({}, "rec.wav", *argv)
                 self.assertIn(msg, cm.exception.code)
 
+    def test_out_file_names(self):
+        """A file name with any extension holds one table, as in v0.4 (det.tsv was a file); a name without one is
+        a folder; a file name cannot hold raven or audacity files."""
+        audio = np.zeros(WIN, np.float32)
+        audio[0] = 9
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            argv = [str(d / "rec.wav"), "--model", str(d / "toy.onnx"), "--pack", str(toy_pack(d))]
+            run_analyze({(d / "rec.wav").as_posix(): audio}, *argv, "--out", str(d / "det.tsv"))
+            run_analyze({(d / "rec.wav").as_posix(): audio}, *argv, "--out", str(d / "res"))
+            self.assertEqual(read_csv(d / "det.tsv")[1][3], "aaa1")
+            self.assertEqual(read_csv(d / "res/detections.csv")[1][3], "aaa1")
+            with self.assertRaises(SystemExit) as cm:
+                run_analyze({}, *argv, "--format", "raven", "--out", str(d / "x.tsv"))
+            self.assertIn("is a file name, which holds one table", cm.exception.code)
+
+    def test_hop_zero_is_one_line(self):
+        with self.assertRaises(SystemExit) as cm:
+            run_analyze({}, "rec.wav", "--hop", "0")
+        self.assertIn("the hop must be positive", cm.exception.code)
+
+    def test_earlier_outputs_of_a_skipped_file_are_named(self):
+        """An unreadable file keeps its output from an earlier run; the summary says so (nothing is deleted)."""
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            (d / "in").mkdir()
+            (d / "in/b.wav").touch()
+            (d / "res").mkdir()
+            (d / "res/b.wav.labels.txt").write_text("old", encoding="utf-8")
+            with self.assertRaises(SystemExit) as cm, contextlib.redirect_stderr(io.StringIO()):
+                run_analyze({(d / "in/b.wav").as_posix(): None}, str(d / "in"), "--model", str(d / "toy.onnx"),
+                            "--pack", str(toy_pack(d)), "--format", "audacity", "--out", str(d / "res"))
+            self.assertEqual((d / "res/b.wav.labels.txt").read_text(encoding="utf-8"), "old")
+        self.assertIn(f"(an earlier run's output is still there: {d / 'res/b.wav.labels.txt'})", cm.exception.code)
+
+    def test_export_perch_checks_onnx_first(self):
+        with mock.patch("importlib.util.find_spec", return_value=None), \
+                mock.patch.object(cli, "fetch", side_effect=AssertionError("downloaded before the check")), \
+                mock.patch("sys.argv", ["kinglet", "export-perch", "--out", "x.onnx"]), \
+                self.assertRaises(SystemExit) as cm:
+            cli.main()
+        self.assertIn("pip install 'kinglet-bio[mcu]'", cm.exception.code)
+
     def test_gather(self):
         with tempfile.TemporaryDirectory() as d:
             d = Path(d)
@@ -340,6 +389,12 @@ class Analyze(unittest.TestCase):
             self.assertEqual(cli.gather([d / "sub", d / "a.flac"]), [(d / "sub/c.mp3", "sub/c.mp3"),
                                                                        (d / "a.flac", "a.flac")])
             self.assertEqual(cli.gather([d / "a.flac"]), [(d / "a.flac", "a.flac")])
+            (d / "._a.flac").touch()  # macOS metadata on SD cards: not audio
+            self.assertEqual(cli.gather([d, d / "a.flac"]), [(d / "a.flac", "a.flac"), (d / "b.WAV", "b.WAV"),
+                                                              (d / "sub/c.mp3", "sub/c.mp3")])  # a.flac once
+            with mock.patch("os.path.commonpath", side_effect=ValueError("Paths don't have the same drive")):
+                self.assertEqual(cli.gather([d / "a.flac"]),
+                                 [(d / "a.flac", Path(os.path.abspath(d / "a.flac")).as_posix().replace(":", ""))])
 
 
 if __name__ == "__main__":

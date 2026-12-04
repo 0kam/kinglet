@@ -63,22 +63,53 @@ def load_pack(pack: str | Path | dict) -> dict:
 
 
 def read_species_csv(path: str | Path) -> list[dict]:
-    """Rows need scientific_name (+ optional ebird_code, japanese_name, vocab_index); a row without an
-    ebird_code is labelled by its scientific name. vocab_index pins the Perch vocabulary row exactly;
-    otherwise scientific_name is matched against the vocabulary (exact match only — synonyms become dead
-    rows, listed in the report). The file is read as UTF-8, with or without the byte-order mark Excel writes."""
+    """Rows need scientific_name (+ optional ebird_code, common_name, japanese_name, vocab_index); fold
+    completes and checks them (see species_rows). The file is read as UTF-8, with or without the byte-order
+    mark Excel writes."""
     try:
         with Path(path).open(encoding="utf-8-sig", newline="") as f:
             reader = csv.DictReader(f)
-            rows = list(reader)
+            fields, rows = reader.fieldnames or [], list(reader)
     except UnicodeDecodeError:
         raise ValueError(f"{path} is not UTF-8 text: save it as 'CSV UTF-8'") from None
-    if "scientific_name" not in (reader.fieldnames or []):
+    if "scientific_name" not in fields:
         raise ValueError(f"{path}: a species list needs a scientific_name column "
-                         f"(found: {', '.join(reader.fieldnames or []) or 'no header'})")
-    for r in rows:
-        r["ebird_code"] = r.get("ebird_code") or r["scientific_name"]
+                         f"(found: {', '.join(fields) or 'an empty file'})")
+    if not rows:
+        raise ValueError(f"{path}: the species list has no species")
     return rows
+
+
+def species_rows(species: list[dict], lab_idx: dict[str, int]) -> tuple[list[dict], np.ndarray, list, list]:
+    """(rows, vocabulary index of each row, unmatched codes, codes dropped as duplicates) for a species list from
+    a CSV or from Python: values stripped of spaces, ebird_code defaulting to the scientific name, vocab_index
+    pinning the vocabulary row exactly (-1: a species the vocabulary lacks), else scientific_name matched exactly
+    (synonyms become dead rows, listed as unmatched). A row naming the same class as an earlier row is kept
+    once: it would be reported twice and take two top-k places."""
+    rows, vidx, unmatched, dups, seen = [], [], [], [], set()
+    for r in species:
+        r = {k: v.strip() if isinstance(v, str) else v for k, v in r.items()}
+        vi = r.get("vocab_index")
+        if not r.get("scientific_name") and vi in (None, ""):
+            raise ValueError(f"a species row needs a scientific_name: {r}")
+        r["scientific_name"] = r.get("scientific_name") or ""
+        code = r["ebird_code"] = r.get("ebird_code") or r["scientific_name"]
+        try:
+            i = int(vi) if vi not in (None, "") else lab_idx.get(r["scientific_name"], -1)
+        except ValueError:
+            raise ValueError(f"vocab_index {vi!r} of {code} is not a whole number") from None
+        if not -1 <= i < len(lab_idx):
+            raise ValueError(f"vocab_index {i} of {code} is outside the vocabulary "
+                             f"(0 to {len(lab_idx) - 1}, or -1 for a species it lacks)")
+        if i >= 0 and i in seen:
+            dups.append(code)
+            continue
+        seen.add(i)
+        if i < 0:
+            unmatched.append(code)
+        rows.append(r)
+        vidx.append(i)
+    return rows, np.array(vidx, dtype=int), unmatched, dups
 
 
 def _ebird_get(path: str, key: str):
@@ -134,14 +165,7 @@ def fold(headpack: str | Path, species: list[dict] | None = None,
         species = [{"ebird_code": n, "scientific_name": n, "vocab_index": i}
                    for n, i in lab_idx.items() if n not in in_group]
 
-    vidx, unmatched = [], []
-    for r in species:
-        vi = r.get("vocab_index")
-        i = int(vi) if vi not in (None, "") else lab_idx.get(r["scientific_name"], -1)
-        vidx.append(i)
-        if i < 0:  # vocab_index -1 marks a species the vocabulary lacks
-            unmatched.append(r["ebird_code"])
-    vidx = np.array(vidx)
+    species, vidx, unmatched, dups = species_rows(species, lab_idx)
     assert len(set(members)) == len(members), "a class may belong to one group only"
     midx = np.array([lab_idx[m] for m in members], dtype=int)  # shipped groups always resolve; {} = no group rows
     overlap = set(vidx[vidx >= 0]) & set(midx)
@@ -160,7 +184,8 @@ def fold(headpack: str | Path, species: list[dict] | None = None,
               "common_name": np.array([r.get("common_name", "") for r in species]),
               "groups": json.dumps(groups), "group_thresholds": json.dumps(group_thresholds)}
     if not compact:
-        report = {"exact": True, "n_species": n_sp, "unmatched": unmatched, "n_group_rows": len(midx)}
+        report = {"exact": True, "n_species": n_sp, "unmatched": unmatched, "duplicates": dups,
+                  "n_group_rows": len(midx)}
         return dict(W=np.vstack([W, np.zeros((1, W.shape[1]), W.dtype)]),
                     b=np.append(b, DEAD_BIAS).astype(np.float32),
                     cols=np.concatenate([np.where(vidx >= 0, vidx, len(labels)), midx]),
@@ -199,7 +224,7 @@ def fold(headpack: str | Path, species: list[dict] | None = None,
     pp = (e / e.sum(1, keepdims=True))[:, :-1]
     fire_pack, fire_full = (pp[:, :n_sp] > 0.1).any(1), (pe[:, :n_sp] > 0.1).any(1)
     report = {
-        "exact": False, "n_species": n_sp, "unmatched": unmatched, "n_group_rows": len(midx),
+        "exact": False, "n_species": n_sp, "unmatched": unmatched, "duplicates": dups, "n_group_rows": len(midx),
         "holdout_windows": int(is_ho.sum()),
         "prob_err_mean": float(np.abs(pp - pe).mean()), "prob_err_max": float(np.abs(pp - pe).max()),
         "fire@0.1_disagree": float((fire_pack != fire_full).mean()),

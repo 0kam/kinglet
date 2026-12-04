@@ -6,3 +6,4 @@ release_assets/
 *.npz
 paper/_work/
 paper/config.yaml
+build/

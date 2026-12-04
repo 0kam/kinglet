@@ -40,6 +40,7 @@ Usage:
 import argparse
 import contextlib
 import csv
+import importlib.util
 import json
 import os
 import sys
@@ -50,7 +51,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import MODEL_VERSION, SR, TIERS, Kinglet, __version__, _download, cache_dir, fetch, load
+from . import MODEL_VERSION, SR, TIERS, DownloadError, Kinglet, __version__, _download, _hop, cache_dir, fetch, load
 from .pack import build_pack, fetch_region_species, read_species_csv
 
 AUDIO_EXTS = {".wav", ".flac", ".mp3", ".ogg", ".m4a", ".wma", ".aac", ".opus"}
@@ -78,9 +79,14 @@ def gather(paths: list[Path]) -> list[tuple[Path, str]]:
     """Audio files under the given files and directories, each with its path relative to the folder that holds
     all inputs ('/'-separated): unique, so recorders that reuse file names in their own folders stay apart."""
     files = []
-    for p in paths:
-        files += sorted(q for q in p.rglob("*") if q.suffix.lower() in AUDIO_EXTS) if p.is_dir() else [p]
-    base = os.path.commonpath([os.path.abspath(p if p.is_dir() else p.parent) for p in paths])
+    for p in paths:  # "._*" files are macOS metadata (AppleDouble), not audio
+        files += sorted(q for q in p.rglob("*") if q.suffix.lower() in AUDIO_EXTS
+                        and not q.name.startswith("._")) if p.is_dir() else [p]
+    files = list({os.path.abspath(f): f for f in files}.values())  # a file given twice is analysed once
+    try:
+        base = os.path.commonpath([os.path.abspath(p if p.is_dir() else p.parent) for p in paths])
+    except ValueError:  # inputs on different Windows drives: names keep the drive, without its colon
+        return [(f, Path(os.path.abspath(f)).as_posix().replace(":", "")) for f in files]
     return [(f, Path(os.path.relpath(f, base)).as_posix()) for f in files]
 
 
@@ -141,16 +147,20 @@ def analyze(args) -> None:
     formats = args.format.split(",")
     if unknown := set(formats) - set(FORMATS):
         sys.exit(f"--format: unknown {', '.join(sorted(unknown))} (choose from {', '.join(FORMATS)})")
+    try:
+        _hop(args.hop)
+    except ValueError as e:
+        sys.exit(str(e))
     out = args.out or Path("kinglet_detections.csv" if formats == ["kinglet"] else "kinglet_results")
-    if out.suffix.lower() == ".csv":
+    to_file = bool(out.suffix) and not out.is_dir()  # a file name (det.csv, det.tsv), as in v0.4; else a folder
+    if to_file:
         if len(formats) > 1 or formats[0] not in TABLES:
-            sys.exit("--out FILE.csv holds one table (--format kinglet or birdnet); "
-                     "give a folder for raven, audacity or several formats")
+            sys.exit(f"--out {out} is a file name, which holds one table (--format kinglet or birdnet); "
+                     "give a folder name without an extension for raven, audacity or several formats")
         tables, folder = {formats[0]: out}, out.parent
     else:
         tables, folder = {f: out / TABLES[f] for f in formats if f in TABLES}, out
-    model = open_model(args, out.with_suffix(".species.csv") if out.suffix.lower() == ".csv" else
-                       out / "species.csv")
+    model = open_model(args, out.with_suffix(".species.csv") if to_file else out / "species.csv")
     files = gather(args.audio)
     if not files:
         sys.exit("no audio files found")
@@ -200,7 +210,12 @@ def analyze(args) -> None:
     print(f"{n_det} rows (species top {args.top_k}/window >= {args.min_score}; groups: "
           f"{', '.join(f'{g} >= {t}' for g, t in live_groups.items()) or 'none'}) -> {out}")
     if failed:
-        sys.exit(f"{len(failed)} of {len(files)} files could not be read and were skipped:\n  " + "\n  ".join(failed))
+        stale = [p for name in failed for p, on in ((folder / (name + ".selection.table.txt"), "raven" in formats),
+                                                     (folder / (name + ".labels.txt"), "audacity" in formats),
+                                                     (args.embeddings and args.embeddings / (name + ".npz"), True))
+                 if on and p and p.exists()]  # left from an earlier run: kept, but named
+        sys.exit(f"{len(failed)} of {len(files)} files could not be read and were skipped:\n  " + "\n  ".join(failed)
+                 + "".join(f"\n  (an earlier run's output is still there: {p})" for p in stale))
 
 
 def demo(args) -> None:
@@ -228,7 +243,7 @@ def demo(args) -> None:
 
 
 def download(args) -> None:
-    for t in args.models:
+    for t in args.models or ["s"]:
         fetch(f"kinglet-{t}-{MODEL_VERSION}.power.onnx")
         fetch(f"kinglet-{t}-{MODEL_VERSION}.headpack.npz")
     fetch(f"kinglet-{MODEL_VERSION}.species-jp.csv")
@@ -238,11 +253,10 @@ def download(args) -> None:
 def export(args) -> None:
     from .perch import export_perch
 
-    try:
-        labels = export_perch(fetch(f"kinglet-{args.model}-{MODEL_VERSION}.onnx"),
-                              fetch(f"kinglet-{args.model}-{MODEL_VERSION}.headpack.npz"), args.out)
-    except ImportError as e:  # onnx not installed
-        sys.exit(str(e))
+    if importlib.util.find_spec("onnx") is None:  # before downloading ~150 MB
+        sys.exit("export-perch needs the onnx package: pip install 'kinglet-bio[mcu]'")
+    labels = export_perch(fetch(f"kinglet-{args.model}-{MODEL_VERSION}.onnx"),
+                          fetch(f"kinglet-{args.model}-{MODEL_VERSION}.headpack.npz"), args.out)
     print(f"wrote {args.out} and {labels}")
 
 
@@ -254,11 +268,16 @@ def build(args) -> None:
             species = read_species_csv(args.species)
         except ValueError as e:
             sys.exit(str(e))
-    report = build_pack(args.headpack, species, args.out, compact=args.compact)
+    try:
+        report = build_pack(args.headpack, species, args.out, compact=args.compact)
+    except ValueError as e:  # e.g. a vocab_index outside the vocabulary
+        sys.exit(str(e))
     print(json.dumps(report, indent=1))
     if report["unmatched"]:
         print(f"WARNING: {len(report['unmatched'])} species not in the Perch vocabulary "
               f"(dead rows, never detected): {', '.join(report['unmatched'])}")
+    if report["duplicates"]:
+        print(f"WARNING: listed more than once, kept once: {', '.join(report['duplicates'])}")
     print(f"wrote {args.out}")
 
 
@@ -281,8 +300,10 @@ def main() -> None:
     an.add_argument("--format", default="kinglet",
                     help="kinglet (default), birdnet (BirdNET-Analyzer CSV columns), raven (a selection table "
                          "per audio file), audacity (a label file per audio file); several: raven,audacity")
-    an.add_argument("--out", type=Path, help="a .csv file for one table (default kinglet_detections.csv), "
-                                             "or a folder (default kinglet_results/ for other formats)")
+    an.add_argument("--out", type=Path, help="a file name with an extension (det.csv) holds one table "
+                                             "(default kinglet_detections.csv); a name without one, or an "
+                                             "existing folder, is a folder (default kinglet_results/ for other "
+                                             "formats)")
     an.add_argument("--top-k", type=int, default=3, help="keep at most the k best species per window")
     an.add_argument("--min-score", type=float, default=0.1,
                     help="drop species rows below this softmax probability; 0.1 is the operating "
@@ -294,7 +315,7 @@ def main() -> None:
     an.set_defaults(fn=analyze)
 
     dl = sub.add_parser("download", help="download models ahead of time (for offline use)")
-    dl.add_argument("models", nargs="*", choices=TIERS, default=["s"], help="s, xs and/or b (default: s)")
+    dl.add_argument("models", nargs="*", choices=TIERS, help="s, xs and/or b (default: s)")
     dl.set_defaults(fn=download)
 
     ex = sub.add_parser("export-perch", help="write the model in the layout of the Perch 2.0 ONNX (for Perch-Hoplite)")
@@ -317,13 +338,14 @@ def main() -> None:
     bp.set_defaults(fn=build)
 
     args = ap.parse_args()
+    for stream in (sys.stdout, sys.stderr):  # a file name the console cannot show must not stop the run
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="replace")
     warnings.formatwarning = lambda message, *_, **__: f"WARNING: {message}\n"  # no source line for users
     try:
         args.fn(args)
-    except FileNotFoundError as e:  # a missing model, pack, list or ffmpeg: one line, not a traceback
+    except (FileNotFoundError, DownloadError) as e:  # a missing model, list or ffmpeg, a failed download: one line
         sys.exit(str(e))
-    except urllib.error.URLError as e:
-        sys.exit(f"download failed ({e.reason}); `kinglet download` fetches the models where there is a connection")
 
 
 if __name__ == "__main__":

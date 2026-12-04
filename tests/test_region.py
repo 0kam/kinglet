@@ -93,7 +93,8 @@ class FetchRegionSpecies(unittest.TestCase):
 
 class CompactPackScores(unittest.TestCase):
     def test_hand_computed_scores(self):
-        """Compact pack, Eq. (S3) of the paper: p_k = exp(z_k) / (sum over pack rows exp(z_j) + exp(o)); "other" not returned."""
+        """Compact pack, Eq. (S3) of the paper: p_k = exp(z_k) / (sum over pack rows exp(z_j) + exp(o));
+        "other" not returned."""
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / "compact.npz"
             # rows: two species, one group member, "other"; feature (1, 0) gives logits log(2, 1, 1, 4)
@@ -121,13 +122,21 @@ class SpeciesCsv(unittest.TestCase):
         """Excel's 'CSV UTF-8' starts with a byte-order mark; a list may carry scientific names only."""
         self.path.write_bytes("scientific_name,japanese_name\nAus bus,ウグイス\n".encode("utf-8-sig"))
         self.assertEqual(pack.read_species_csv(self.path),
-                         [{"scientific_name": "Aus bus", "japanese_name": "ウグイス", "ebird_code": "Aus bus"}])
+                         [{"scientific_name": "Aus bus", "japanese_name": "ウグイス"}])
 
     def test_missing_column(self):
         self.path.write_text("species,code\nAus bus,aaa1\n", encoding="utf-8")
         with self.assertRaises(ValueError) as cm:
             pack.read_species_csv(self.path)
         self.assertIn("needs a scientific_name column (found: species, code)", str(cm.exception))
+
+    def test_empty_and_header_only(self):
+        for content, msg in (("", "needs a scientific_name column (found: an empty file)"),
+                             ("scientific_name,ebird_code\n", "has no species")):
+            self.path.write_text(content, encoding="utf-8")
+            with self.assertRaises(ValueError) as cm:
+                pack.read_species_csv(self.path)
+            self.assertIn(msg, str(cm.exception))
 
     def test_not_utf8(self):
         self.path.write_bytes("scientific_name,japanese_name\nAus bus,ウグイス\n".encode("cp932"))
@@ -264,6 +273,19 @@ class BuildPackRegion(unittest.TestCase):
             m = Kinglet(TOY, pack.fold(self.headpack, [{"ebird_code": "aaa1", "scientific_name": "Aus bus",
                                                         "common_name": "Common Aus"}])[0])
         self.assertEqual(m.common_names, ["Common Aus"])
+
+    def test_species_rows_are_cleaned(self):
+        """Spaces stripped, missing codes filled, the same class listed twice kept once (it would take two top-k
+        places and give every detection twice), out-of-range indices refused."""
+        fields, report = pack.fold(self.headpack, [{"scientific_name": " Aus bus "}, {"scientific_name": "Genus zzz"},
+                                                   {"ebird_code": "aaa1", "scientific_name": "x", "vocab_index": "0"}])
+        self.assertEqual([str(c) for c in fields["codes"][: fields["n_species"]]], ["Aus bus", "Genus zzz"])
+        self.assertEqual((report["unmatched"], report["duplicates"]), ([], ["aaa1"]))
+        for bad in ("99999", "-2", "one"):
+            with self.assertRaises(ValueError) as cm:
+                pack.fold(self.headpack, [{"ebird_code": "aaa1", "scientific_name": "Aus bus", "vocab_index": bad}])
+            self.assertIn("vocab_index", str(cm.exception))
+        self.assertEqual(pack.fold(self.headpack, [])[0]["n_species"], 0)  # an empty list folds to no species
 
     def test_vocab_index_minus_one_is_reported(self):
         species = [{"ebird_code": "aaa1", "scientific_name": "Aus bus", "vocab_index": "0"},

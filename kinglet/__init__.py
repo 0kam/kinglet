@@ -23,6 +23,7 @@ v0.2 single-file models (logits in the graph) are not supported by this version.
 """
 
 import hashlib
+import http.client
 import os
 import subprocess
 import sys
@@ -82,21 +83,37 @@ def fetch(name: str) -> Path:
     return _download(f"{MODEL_URL}/{name}", cache_dir() / name, SHA256[name])
 
 
+class DownloadError(RuntimeError):
+    """A file could not be downloaded into the cache; the message says what to do."""
+
+
 def _download(url: str, path: Path, sha256: str) -> Path:
-    """path, downloaded from url first if missing; the file is kept only if its SHA-256 matches."""
+    """path, downloaded from url first if missing; the file is kept only if its SHA-256 matches. Each download
+    writes its own temporary file next to path, so processes downloading the same file do not collide."""
     if path.is_file():
         return path
-    path.parent.mkdir(parents=True, exist_ok=True)
     print(f"downloading {url}", file=sys.stderr, flush=True)
-    part, h = path.with_name(path.name + ".part"), hashlib.sha256()
-    with urllib.request.urlopen(url, timeout=60) as r, part.open("wb") as f:
-        while chunk := r.read(1 << 20):
-            h.update(chunk)
-            f.write(chunk)
-    if h.hexdigest() != sha256:
-        part.unlink()
-        raise RuntimeError(f"download of {url} is corrupt (SHA-256 mismatch); try again")
-    part.replace(path)
+    part = None
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        h = hashlib.sha256()
+        with tempfile.NamedTemporaryFile(dir=path.parent, prefix=path.name + ".", suffix=".part", delete=False) as f:
+            part = Path(f.name)
+            with urllib.request.urlopen(url, timeout=60) as r:
+                while chunk := r.read(1 << 20):
+                    h.update(chunk)
+                    f.write(chunk)
+        if h.hexdigest() != sha256:
+            raise DownloadError(f"the download of {url} is damaged (SHA-256 mismatch); run the command again")
+        os.replace(part, path)
+    except PermissionError:
+        raise DownloadError(f"cannot write to {path.parent}: set KINGLET_CACHE to a folder you can write to") from None
+    except (OSError, http.client.HTTPException) as e:  # URLError, timeouts and dropped connections included
+        raise DownloadError(f"the download of {url} failed ({getattr(e, 'reason', None) or e}); check the "
+                            "connection and run again, or run `kinglet download` where there is one") from None
+    finally:
+        if part and part.exists():
+            part.unlink()
     return path
 
 
@@ -112,6 +129,8 @@ def load(model: str = "s", species: str | Path | list[dict] | None = None, threa
     if isinstance(species, (str, Path)):
         species = read_species_csv(species)
     pack, report = fold(fetch(f"kinglet-{model}-{MODEL_VERSION}.headpack.npz"), species)
+    if report["duplicates"]:
+        warnings.warn(f"listed more than once, kept once: {', '.join(report['duplicates'])}", stacklevel=2)
     if report["unmatched"]:
         warnings.warn(f"{len(report['unmatched'])} species are not in the model's vocabulary and are never "
                       f"detected: {', '.join(report['unmatched'])}", stacklevel=2)
@@ -140,7 +159,7 @@ def stream(path: str | Path, hop_s: float = 5.0, ffmpeg: str = "ffmpeg", block: 
     """Yields (start times in s, windows) for at most `block` windows at a time while ffmpeg decodes the file:
     the windows of windows(decode(path), hop_s), with memory bounded for any file length. Raises RuntimeError,
     as decode does, if ffmpeg fails (then discard the blocks already received)."""
-    hop = int(hop_s * SR)
+    hop = _hop(hop_s)
     with tempfile.TemporaryFile() as err, _ffmpeg(path, ffmpeg, stdout=subprocess.PIPE, stderr=err) as proc:
 
         def samples():
@@ -153,6 +172,13 @@ def stream(path: str | Path, hop_s: float = 5.0, ffmpeg: str = "ffmpeg", block: 
                 raise RuntimeError(f"ffmpeg failed on {path}: {err.read(200).decode(errors='replace')}")
 
         yield from _blocks(samples(), hop, block)
+
+
+def _hop(hop_s: float) -> int:
+    """The window hop in samples; at least one sample."""
+    if not int(hop_s * SR) >= 1:
+        raise ValueError(f"the hop must be positive (at least 1/{SR} s), got {hop_s}")
+    return int(hop_s * SR)
 
 
 def _blocks(chunks, hop: int, block: int):
@@ -183,7 +209,7 @@ def windows(audio: np.ndarray, hop_s: float = 5.0) -> tuple[np.ndarray, np.ndarr
     audio shorter than one window is zero-padded to one window."""
     if len(audio) < WIN:
         audio = np.pad(audio, (0, WIN - len(audio)))
-    hop = int(hop_s * SR)
+    hop = _hop(hop_s)
     starts = np.arange(0, len(audio) - WIN + 1, hop)
     return starts / SR, np.stack([audio[s : s + WIN] for s in starts])
 
