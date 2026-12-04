@@ -243,6 +243,8 @@ def demo(args) -> None:
 
 
 def download(args) -> None:
+    if unknown := set(args.models) - set(TIERS):
+        sys.exit(f"kinglet download: unknown model {', '.join(sorted(unknown))} (choose from s, xs, b)")
     for t in args.models or ["s"]:
         fetch(f"kinglet-{t}-{MODEL_VERSION}.power.onnx")
         fetch(f"kinglet-{t}-{MODEL_VERSION}.headpack.npz")
@@ -315,7 +317,8 @@ def main() -> None:
     an.set_defaults(fn=analyze)
 
     dl = sub.add_parser("download", help="download models ahead of time (for offline use)")
-    dl.add_argument("models", nargs="*", choices=TIERS, help="s, xs and/or b (default: s)")
+    dl.add_argument("models", nargs="*", help="s, xs and/or b (default: s)")  # no choices=: Python 3.10's
+    # argparse rejects an empty list against them
     dl.set_defaults(fn=download)
 
     ex = sub.add_parser("export-perch", help="write the model in the layout of the Perch 2.0 ONNX (for Perch-Hoplite)")

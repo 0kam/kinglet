@@ -109,6 +109,9 @@ class Download(unittest.TestCase):
                 mock.patch("sys.argv", ["kinglet", "download"]), self.assertRaises(SystemExit) as cm:
             cli.main()
         self.assertEqual(cm.exception.code, "the download failed")
+        with mock.patch("sys.argv", ["kinglet", "download", "m"]), self.assertRaises(SystemExit) as cm:
+            cli.main()
+        self.assertIn("unknown model m", cm.exception.code)
 
     def test_cache_dir(self):
         with mock.patch.dict(os.environ, {"KINGLET_CACHE": "/somewhere/models"}):
