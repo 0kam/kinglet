@@ -198,6 +198,55 @@ class Analyze(unittest.TestCase):
         self.assertEqual(emb["embedding"].shape, (3, 1536))
         np.testing.assert_allclose(np.linalg.norm(emb["embedding"].astype(np.float32), axis=1), 1, atol=1e-3)
 
+    def test_formats(self):
+        """BirdNET CSV, Raven selection table and Audacity labels carry species rows only (no sound groups)."""
+        audio = np.zeros(10 * SR, np.float32)
+        audio[:4] = np.log([0.60, 0.30, 0.05, 0.05])
+        audio[WIN : WIN + 4] = np.log([0.12, 0.04, 0.04, 0.80])  # human_voice in the second window
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            (d / "sub").mkdir()
+            run_analyze({(d / "sub/rec.wav").as_posix(): audio}, str(d / "sub/rec.wav"), "--model",
+                        str(d / "toy.onnx"), "--pack", str(toy_pack(d)), "--format", "kinglet,birdnet,raven,audacity",
+                        "--out", str(d / "res"))
+            kinglet_rows, birdnet = read_csv(d / "res/detections.csv"), read_csv(d / "res/detections.birdnet.csv")
+            raven = (d / "res/rec.wav.selection.table.txt").read_text(encoding="utf-8")
+            labels = (d / "res/rec.wav.labels.txt").read_text(encoding="utf-8")
+        self.assertEqual([r[3] for r in kinglet_rows[1:]], ["aaa1", "bbb1", "aaa1", "human_voice"])
+        self.assertEqual(birdnet, [
+            ["Start (s)", "End (s)", "Scientific name", "Common name", "Confidence", "File"],
+            ["0.0", "5.0", "Aus bus", "A", "0.6000", str(d / "sub/rec.wav")],  # no common_name: japanese_name
+            ["0.0", "5.0", "Bus cus", "Bus cus", "0.3000", str(d / "sub/rec.wav")],  # neither: scientific name
+            ["5.0", "10.0", "Aus bus", "A", "0.1200", str(d / "sub/rec.wav")]])
+        self.assertEqual(raven.splitlines(), [
+            "Selection\tView\tChannel\tBegin Time (s)\tEnd Time (s)\tLow Freq (Hz)\tHigh Freq (Hz)\tSpecies Code"
+            "\tScientific Name\tCommon Name\tConfidence",
+            "1\tSpectrogram 1\t1\t0.000\t5.000\t0\t16000\taaa1\tAus bus\tA\t0.6000",
+            "2\tSpectrogram 1\t1\t0.000\t5.000\t0\t16000\tbbb1\tBus cus\tBus cus\t0.3000",
+            "3\tSpectrogram 1\t1\t5.000\t10.000\t0\t16000\taaa1\tAus bus\tA\t0.1200"])
+        self.assertEqual(labels.splitlines(), ["0.000\t5.000\tA 0.600", "0.000\t5.000\tBus cus 0.300",
+                                               "5.000\t10.000\tA 0.120"])
+
+    def test_common_name_column(self):
+        """A species list with common names adds a last common_name column to the kinglet table."""
+        audio = np.zeros(WIN, np.float32)
+        audio[0] = 9
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            toy_pack(d)
+            pack.build_pack(d / "hp.npz", [{"ebird_code": "aaa1", "scientific_name": "Aus bus", "common_name": "Ay"}],
+                            d / "c.npz", groups={})
+            run_analyze({(d / "rec.wav").as_posix(): audio}, str(d / "rec.wav"), "--model", str(d / "toy.onnx"),
+                        "--pack", str(d / "c.npz"), "--out", str(d / "det.csv"))
+            rows = read_csv(d / "det.csv")
+        self.assertEqual(rows, [["file", "start_s", "end_s", "label", "scientific_name", "japanese_name", "score",
+                                 "common_name"], ["rec.wav", "0.0", "5.0", "aaa1", "Aus bus", "", "1.000", "Ay"]])
+
+    def test_csv_out_holds_one_table(self):
+        with tempfile.TemporaryDirectory() as d, self.assertRaises(SystemExit) as cm:
+            run_analyze({}, "rec.wav", "--format", "raven", "--out", str(Path(d) / "x.csv"))
+        self.assertIn("give a folder for raven", cm.exception.code)
+
     def test_same_file_name_in_two_folders(self):
         """Recorders that reuse file names: rows and embedding files stay apart (v0.4 kept the name only)."""
         a, b = np.zeros(WIN, np.float32), np.zeros(WIN, np.float32)

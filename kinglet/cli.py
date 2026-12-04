@@ -5,10 +5,12 @@ kinglet demo
   Downloads three public 20-s recordings and the model, analyses them and checks the result.
 
 kinglet analyze
-  Writes one detections CSV (file, start_s, end_s, label, scientific_name, japanese_name, score)
-  with every window x species whose score >= --min-score, plus one row per sound group
-  (human_voice, vehicle, ...) whose score passes that group's own operating threshold
-  (groups without a calibrated threshold are skipped; see MODEL_CARD.md). Optionally one .npz
+  Writes one detections CSV (file, start_s, end_s, label, scientific_name, japanese_name, score;
+  + common_name when the species list has one) with every window x species whose score >= --min-score
+  (at most --top-k per window), plus one row per sound group (human_voice, vehicle, ...) whose score
+  passes that group's own operating threshold (groups without a calibrated threshold are skipped;
+  see MODEL_CARD.md). --format birdnet, raven and audacity write species rows only, in the columns of
+  BirdNET-Analyzer, as Raven selection tables or as Audacity labels. Optionally one .npz
   of embeddings per audio file (t_start, embedding; L2-normalised) for downstream probes / similarity
   search. The model (--model s, xs or b) is downloaded on first use. Without --species every class
   the model knows is reported; --species takes JP, a CSV (scientific_name, + optional ebird_code,
@@ -26,12 +28,14 @@ kinglet build-pack
 Usage:
   kinglet demo
   kinglet analyze recordings/ --species JP --out detections.csv
+  kinglet analyze recordings/ --species my_list.csv --model xs --format raven,audacity --out results/
   kinglet analyze recordings/ --model kinglet-s.onnx --pack kinglet-s.pack-jp.npz --out det.csv
   kinglet build-pack --headpack kinglet-s.headpack.npz --species my_region.csv --out pack_my.npz
   kinglet build-pack --headpack kinglet-s.headpack.npz --region US-CA --out pack_us-ca.npz
 """
 
 import argparse
+import contextlib
 import csv
 import json
 import os
@@ -42,7 +46,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import MODEL_VERSION, TIERS, Kinglet, __version__, _download, cache_dir, fetch, load
+from . import MODEL_VERSION, SR, TIERS, Kinglet, __version__, _download, cache_dir, fetch, load
 from .pack import build_pack, fetch_region_species, read_species_csv
 
 AUDIO_EXTS = {".wav", ".flac", ".mp3", ".ogg", ".m4a", ".wma", ".aac", ".opus"}
@@ -56,6 +60,14 @@ DEMO_FILES = {
     "paper/results/regionlist_de.csv": "4fd1643e15f68f0b7993666145235a7209e44796ed5a8756fcbea650338b88eb",
 }
 SCORE_TOL = 0.01  # scores may differ in the last digits between CPUs and onnxruntime builds
+FORMATS = ("kinglet", "birdnet", "raven", "audacity")
+TABLES = {"kinglet": "detections.csv", "birdnet": "detections.birdnet.csv"}  # one table for all files
+HEADERS = {
+    "kinglet": ["file", "start_s", "end_s", "label", "scientific_name", "japanese_name", "score"],
+    "birdnet": ["Start (s)", "End (s)", "Scientific name", "Common name", "Confidence", "File"],
+    "raven": ["Selection", "View", "Channel", "Begin Time (s)", "End Time (s)", "Low Freq (Hz)", "High Freq (Hz)",
+              "Species Code", "Scientific Name", "Common Name", "Confidence"],
+}
 
 
 def gather(paths: list[Path]) -> list[tuple[Path, str]]:
@@ -107,18 +119,46 @@ def open_model(args, species_csv: Path) -> Kinglet:
         sys.exit(str(e))
 
 
+def common(d: dict) -> str:
+    """The name shown in the BirdNET, Raven and Audacity formats."""
+    return d["common_name"] or d["japanese_name"] or d["scientific_name"]
+
+
+def write_tsv(path: Path, header: list | None, rows) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f, delimiter="\t", lineterminator="\n")
+        if header:
+            w.writerow(header)
+        w.writerows(rows)
+
+
 def analyze(args) -> None:
-    out = args.out
-    model = open_model(args, out.with_suffix(".species.csv"))
+    formats = args.format.split(",")
+    if unknown := set(formats) - set(FORMATS):
+        sys.exit(f"--format: unknown {', '.join(sorted(unknown))} (choose from {', '.join(FORMATS)})")
+    out = args.out or Path("kinglet_detections.csv" if formats == ["kinglet"] else "kinglet_results")
+    if out.suffix.lower() == ".csv":
+        if len(formats) > 1 or formats[0] not in TABLES:
+            sys.exit("--out FILE.csv holds one table (--format kinglet or birdnet); "
+                     "give a folder for raven, audacity or several formats")
+        tables, folder = {formats[0]: out}, out.parent
+    else:
+        tables, folder = {f: out / TABLES[f] for f in formats if f in TABLES}, out
+    model = open_model(args, out.with_suffix(".species.csv") if out.suffix.lower() == ".csv" else
+                       out / "species.csv")
     files = gather(args.audio)
     if not files:
         sys.exit("no audio files found")
     live_groups = {g: t for g, t in model.group_thresholds.items() if t is not None}
+    with_common = any(model.common_names)
     t0, audio_s, n_det, failed = time.time(), 0.0, 0, []
-    out.parent.mkdir(parents=True, exist_ok=True)
-    with out.open("w", newline="", encoding="utf-8") as f:
-        w = csv.writer(f)
-        w.writerow(["file", "start_s", "end_s", "label", "scientific_name", "japanese_name", "score"])
+    with contextlib.ExitStack() as stack:
+        writers = {}
+        for fmt, path in tables.items():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            writers[fmt] = csv.writer(stack.enter_context(path.open("w", newline="", encoding="utf-8")))
+            writers[fmt].writerow(HEADERS[fmt] + (["common_name"] if fmt == "kinglet" and with_common else []))
         for k, (path, name) in enumerate(files, 1):
             try:  # rows are written once the whole file has been read
                 res = model.analyze(path, args.hop, args.top_k, args.min_score)
@@ -126,9 +166,24 @@ def analyze(args) -> None:
                 failed.append(name)
                 print(f"[{k}/{len(files)}] {name}: skipped ({e})", file=sys.stderr, flush=True)
                 continue
-            for d in res.detections:
-                w.writerow([name, f"{d['start_s']:.1f}", f"{d['end_s']:.1f}", d["label"], d["scientific_name"],
-                            d["japanese_name"], f"{d['score']:.4f}" if d["group"] else f"{d['score']:.3f}"])
+            species = [d for d in res.detections if not d["group"]]  # the other formats carry species only
+            if "kinglet" in writers:
+                writers["kinglet"].writerows(
+                    [name, f"{d['start_s']:.1f}", f"{d['end_s']:.1f}", d["label"], d["scientific_name"],
+                     d["japanese_name"], f"{d['score']:.4f}" if d["group"] else f"{d['score']:.3f}"]
+                    + ([d["common_name"]] if with_common else []) for d in res.detections)
+            if "birdnet" in writers:
+                writers["birdnet"].writerows([f"{d['start_s']:.1f}", f"{d['end_s']:.1f}", d["scientific_name"],
+                                              common(d), f"{d['score']:.4f}", str(path)] for d in species)
+            if "raven" in formats:
+                write_tsv(folder / (name + ".selection.table.txt"), HEADERS["raven"],
+                          [[i, "Spectrogram 1", 1, f"{d['start_s']:.3f}", f"{d['end_s']:.3f}", 0, SR // 2,
+                            d["label"], d["scientific_name"], common(d), f"{d['score']:.4f}"]
+                           for i, d in enumerate(species, 1)])
+            if "audacity" in formats:
+                write_tsv(folder / (name + ".labels.txt"), None,
+                          [[f"{d['start_s']:.3f}", f"{d['end_s']:.3f}", f"{common(d)} {d['score']:.3f}"]
+                           for d in species])
             n_det += len(res.detections)
             if args.embeddings:
                 npz = args.embeddings / (name + ".npz")
@@ -206,7 +261,11 @@ def main() -> None:
     an.add_argument("--species", help="JP (317 Japanese species), a species CSV, or ebird:REGION "
                                       "(e.g. ebird:US-CA; needs an eBird API key). Default: every class")
     an.add_argument("--pack", type=Path, help="a head pack .npz from build-pack, instead of --species")
-    an.add_argument("--out", type=Path, default=Path("kinglet_detections.csv"))
+    an.add_argument("--format", default="kinglet",
+                    help="kinglet (default), birdnet (BirdNET-Analyzer CSV columns), raven (a selection table "
+                         "per audio file), audacity (a label file per audio file); several: raven,audacity")
+    an.add_argument("--out", type=Path, help="a .csv file for one table (default kinglet_detections.csv), "
+                                             "or a folder (default kinglet_results/ for other formats)")
     an.add_argument("--top-k", type=int, default=3, help="keep at most the k best species per window")
     an.add_argument("--min-score", type=float, default=0.1,
                     help="drop species rows below this softmax probability; 0.1 is the operating "
