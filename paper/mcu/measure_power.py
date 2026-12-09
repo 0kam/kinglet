@@ -2,8 +2,8 @@
 """Measure the Grove Vision AI V2 power draw with a Nordic Power Profiler Kit II (PPK2).
 
 Wiring (board powered BY the PPK2, USB-C unplugged):
-  PPK2 VOUT -> Grove connector pin 3 (GROVE_5V_IN, feeds buck U6, Imax 600 mA)
-  PPK2 GND  -> Grove connector pin 4 (GND)
+  PPK2 VOUT -> 5 V pin of the board's pin header
+  PPK2 GND  -> GND pin of the board's pin header
 The USB VBUS path is diode-ORed, so nothing back-feeds the PC. Without UART the
 inference bursts are identified from the current trace itself (5 s window period).
 
