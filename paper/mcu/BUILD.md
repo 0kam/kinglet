@@ -88,6 +88,8 @@ mkdir -p model_zoo/bird_pdm && cp DISTILL_ROOT/xs_pub_deploy/kinglet-xs_pub-jp-i
 cd EPII_CM55M_APP_S && make clean && make                # production image (logs to a microSD card if present)
 #                      make clean && make BIRD_PCM_TEST=1  # test image for board_pcm_test.py (section 6)
 #                      make clean && make BIRD_SD_AUDIO=1  # also stores the raw audio on the card (section 9)
+#                      make clean && make BIRD_IDLE_WFI=1  # sleeps between audio transfers (experimental; not the measured image)
+#                      make clean && make BIRD_POWER_STAIRS=1  # measurement image for the power breakdown, not for use
 
 cd ../we2_image_gen_local                                 # secure-boot image (signing)
 cp ../EPII_CM55M_APP_S/obj_epii_evb_icv30_bdv10/gnu_epii_evb_WLCSP65/EPII_CM55M_gnu_epii_evb_WLCSP65_s.elf input_case1_secboot/
