@@ -105,9 +105,9 @@ def write_session(
         h = np.zeros(1, boardlog.HEADER_DTYPE)
         h[0] = (
             b"KLGH",
-            1,
+            boardlog.VERSION,
             128,
-            1296,
+            boardlog.RECORD_DTYPE.itemsize,
             1280,
             3,
             c,
