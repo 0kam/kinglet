@@ -370,7 +370,7 @@ west build -b xiao_ble/nrf52840 paper/mcu/xiao      # the Sense variant: -b xiao
 The image has no USB serial port (the USB stack would keep the fast clock running); flashing again always starts
 with the double tap.
 
-On the board side the link adds 744 bytes of ROM, 64 of data and 12 of SRAM to the logging image (same SDK copy
+On the board side the link adds 804 bytes of ROM, 64 of data and 12 of SRAM to the logging image (same SDK copy
 and toolchain; the sizes table of section 9 predates it).
 
 **Web page** (`app/`, static files; Chrome or Edge, which have Web Bluetooth; Safari and Firefox do not):

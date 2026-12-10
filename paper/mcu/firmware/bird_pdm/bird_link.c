@@ -16,6 +16,14 @@
 
 static DEV_UART *link_uart;
 
+/* One received byte if there is one; never waits. */
+static int link_getc(char *c)
+{
+    int32_t avail = 0;
+    link_uart->uart_control(UART_CMD_GET_RXAVAIL, (UART_CTRL_PARAM)&avail);
+    return avail > 0 && link_uart->uart_read_nonblock(c, 1) > 0;
+}
+
 void bird_link_init(void)
 {
     /* XIAO socket: D6 (XIAO TX) -> PB6 = UART1 RX, D7 (XIAO RX) <- PB7 = UART1 TX */
@@ -31,7 +39,7 @@ uint64_t bird_link_time_ms(uint32_t cpu_hz)
     if (!link_uart)
         return 0;
     char c;
-    while (link_uart->uart_read_nonblock(&c, 1) > 0) {} /* drop anything left over */
+    while (link_getc(&c)) {} /* drop anything left over */
     link_uart->uart_write("?\n", 2);
 
     uint32_t t0, l0, t, l;
@@ -39,7 +47,7 @@ uint64_t bird_link_time_ms(uint32_t cpu_hz)
     uint64_t ms = 0;
     int digits = -1; /* -1: waiting for the 'T' */
     for (;;) {
-        if (link_uart->uart_read_nonblock(&c, 1) > 0) {
+        if (link_getc(&c)) {
             if (digits < 0 && c == 'T')
                 digits = 0;
             else if (digits >= 0 && digits < 15 && c >= '0' && c <= '9')
