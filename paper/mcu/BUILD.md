@@ -329,9 +329,13 @@ page. It also powers the board: the XIAO's 3V3 pin feeds the board's 3.3 V rail,
 battery) on the XIAO runs both. Nothing here selects or changes what is stored: with or without a XIAO the board
 classifies every window and writes every window to the card.
 
-**Not yet run on hardware.** Both firmwares build and the page's parser and the card reader pass their checks
-(below), but the pair has not been run together: every statement in this section about behaviour on the boards
-is **[not verified]** until the bench run.
+**Bench check (one XIAO nRF52840 Sense, one Grove board, powered through the Grove board's USB-C).** Without a
+XIAO the board starts and classifies as before, with no clock readings. With the XIAO in the socket the page
+connects from Chrome on macOS, lists one entry per window, and after "Connect" the board prints a `[time N]`
+line for every window; over five windows those readings were 0.6-1.0 s behind the workstation's clock when the
+console line arrived, which is after the inference (about 0.47 s) and a console read of up to 0.5 s. The XIAO
+kept its clock across a reset of the Grove board. Not checked: the clock's drift, more than one visitor, hours
+of running, and power with the XIAO (all **[not verified]**).
 
 **Wiring** (from Seeed's published schematic and board layout; nothing to solder if the socket is fitted):
 
@@ -369,6 +373,16 @@ west build -b xiao_ble/nrf52840 paper/mcu/xiao      # the Sense variant: -b xiao
 
 The image has no USB serial port (the USB stack would keep the fast clock running); flashing again always starts
 with the double tap.
+
+Where the drive cannot be mounted, the same bootloader takes the image over its serial port (the XIAO still in
+the double-tap state; `pip install adafruit-nrfutil`):
+
+```bash
+adafruit-nrfutil dfu genpkg --dev-type 0x0052 --application build/zephyr/zephyr.hex xiao.zip
+adafruit-nrfutil dfu serial --package xiao.zip -p /dev/ttyACM0 -b 115200 --singlebank
+```
+
+The `xiao_ble/nrf52840` image also runs on the Sense variant (the bench check used it that way).
 
 On the board side the link adds 804 bytes of ROM, 64 of data and 12 of SRAM to the logging image (same SDK copy
 and toolchain; the sizes table of section 9 predates it).
