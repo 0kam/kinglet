@@ -8,8 +8,9 @@ species scores of a head pack (softmax of dequantised feature @ W.T + b, as `Kin
 
 Card layout: one directory per boot, KLnnnn/, with chunks Fcccc.BIN (this format), Dcccc.CSV
 (detections) and, in the audio build, Acccc.WAV (`read_wav`). A .BIN file is a 128-byte header followed by
-1,296-byte records. The layout below mirrors `bird_sdlog.h` (the firmware's single definition);
-tests/test_boardlog.py checks that the two agree.
+fixed-size records. The layout below mirrors `bird_sdlog.h` (the firmware's single definition);
+tests/test_boardlog.py checks that the two agree. Version 2 added the wall-clock time of each window,
+which the board asks from a XIAO nRF52840 plugged into it; version-1 logs are still read.
 """
 
 import re
@@ -27,10 +28,15 @@ HEADER_DTYPE = np.dtype([
     ("xfer_samples", "<u4"), ("golden_pass", "<u4"), ("model", "S40"), ("start_time", "S44"),
 ])
 RECORD_DTYPE = np.dtype([
-    ("magic", "S4"), ("window", "<u4"), ("first_xfer", "<u4"), ("feature", "i1", (1280,)),
-    ("crc32", "<u4"),
+    ("magic", "S4"), ("window", "<u4"), ("unix_ms", "<u8"), ("first_xfer", "<u4"),
+    ("feature", "i1", (1280,)), ("crc32", "<u4"),
 ])
-VERSION = 1
+VERSION = 2
+RECORD_DTYPES = {  # by log version
+    1: np.dtype([("magic", "S4"), ("window", "<u4"), ("first_xfer", "<u4"), ("feature", "i1", (1280,)),
+                 ("crc32", "<u4"),]),
+    2: RECORD_DTYPE,
+}
 
 
 def read_file(path: str | Path) -> tuple[dict, np.ndarray, dict]:
@@ -45,21 +51,22 @@ def read_file(path: str | Path) -> tuple[dict, np.ndarray, dict]:
     header = {k: h[k].item() for k in HEADER_DTYPE.names}
     for k in ("magic", "model", "start_time"):
         header[k] = header[k].decode("utf-8", "replace")  # numpy strips the NUL padding
-    if header["magic"] != "KLGH" or header["version"] != VERSION:
-        raise ValueError(f"{path}: not a version-{VERSION} Kinglet board log "
+    if header["magic"] != "KLGH" or header["version"] not in RECORD_DTYPES:
+        raise ValueError(f"{path}: not a Kinglet board log of version {sorted(RECORD_DTYPES)} "
                          f"(magic {header['magic']!r}, version {header['version']})")
-    if (header["header_bytes"], header["record_bytes"]) != (HEADER_DTYPE.itemsize, RECORD_DTYPE.itemsize):
+    dtype = RECORD_DTYPES[header["version"]]
+    if (header["header_bytes"], header["record_bytes"]) != (HEADER_DTYPE.itemsize, dtype.itemsize):
         raise ValueError(f"{path}: layout {header['header_bytes']}/{header['record_bytes']} bytes, reader "
-                         f"expects {HEADER_DTYPE.itemsize}/{RECORD_DTYPE.itemsize}")
+                         f"expects {HEADER_DTYPE.itemsize}/{dtype.itemsize}")
     body = raw[HEADER_DTYPE.itemsize:]
-    n = len(body) // RECORD_DTYPE.itemsize
-    rec = np.frombuffer(body, RECORD_DTYPE, count=n)
-    crc_end = RECORD_DTYPE.fields["crc32"][1]
+    n = len(body) // dtype.itemsize
+    rec = np.frombuffer(body, dtype, count=n)
+    crc_end = dtype.fields["crc32"][1]
     rows = memoryview(body)
     ok = np.array([rec["magic"][i] == b"KLGR" and
-                   zlib.crc32(rows[i * RECORD_DTYPE.itemsize : i * RECORD_DTYPE.itemsize + crc_end])
+                   zlib.crc32(rows[i * dtype.itemsize : i * dtype.itemsize + crc_end])
                    == rec["crc32"][i] for i in range(n)], bool)
-    skipped = {"bad_records": int(n - ok.sum()), "truncated_bytes": len(body) - n * RECORD_DTYPE.itemsize}
+    skipped = {"bad_records": int(n - ok.sum()), "truncated_bytes": len(body) - n * dtype.itemsize}
     return header, rec[ok], skipped
 
 
@@ -78,15 +85,18 @@ def chunk_files(session: str | Path) -> list[Path]:
 def read(path: str | Path, start: datetime | str | None = None) -> dict:
     """A session directory (KLnnnn/, all its .BIN chunks in order) or one .BIN file -> dict with
     "window" (n,), "first_xfer" (n,), "offset_s" (n,; window start in seconds after the board started
-    capturing), "time" (n, datetime64[ms] or None), "feature" (n, 1280) int8, "scale", "zero_point",
+    capturing), "time" (n, datetime64[ms] or None), "unix_ms" (n,; the clock reading stored with each
+    window, 0 where there is none), "feature" (n, 1280) int8, "scale", "zero_point",
     "header" (of the first file with a header; None if there is none), "files" and "skipped" (summed
     counts, see `read_file`, plus "short_files": files shorter than the header, which the board leaves
     when the card fails or the power goes while a chunk is being opened; they hold no records).
 
-    `start` is the wall-clock time of capture start (a datetime or ISO 8601 string). Without it the
-    header's start_time (the first line of START.TXT on the card) is used (a warning if it does not
-    parse), else "time" is None. "time" is in UTC when the start time carries a UTC offset, else in its
-    own clock. The board has no clock: "time" is only as good as that start time."""
+    "time" is the start of each window. `start` is the wall-clock time of capture start (a datetime or
+    ISO 8601 string). Without it the clock readings in the log are used, if any (UTC; `clock_times`),
+    else the header's start_time (the first line of START.TXT on the card; a warning if it does not
+    parse), else "time" is None. With a start time, "time" is in UTC when that carries a UTC offset,
+    else in its own clock. The board has no clock of its own: "time" is only as good as the XIAO's
+    clock or that start time."""
     p = Path(path)
     files = chunk_files(p) if p.is_dir() else [p]
     if not files:
@@ -96,11 +106,13 @@ def read(path: str | Path, start: datetime | str | None = None) -> dict:
     skipped = {"bad_records": 0, "truncated_bytes": 0, "short_files": len(short)}
     if not parts:
         return {"window": np.zeros(0, np.uint32), "first_xfer": np.zeros(0, np.uint32),
-                "offset_s": np.zeros(0), "time": None, "feature": np.zeros((0, 1280), np.int8),
+                "offset_s": np.zeros(0), "time": None, "unix_ms": np.zeros(0, np.uint64),
+                "feature": np.zeros((0, 1280), np.int8),
                 "scale": None, "zero_point": None, "header": None, "files": files, "skipped": skipped}
     header = parts[0][0]
     for h, _, s in parts:
-        for k in ("session", "feature_scale", "feature_zero_point", "rate_hz", "xfer_samples", "model"):
+        for k in ("version", "session", "feature_scale", "feature_zero_point", "rate_hz", "xfer_samples",
+                  "model"):
             if h[k] != header[k]:
                 raise ValueError(f"chunk {h['chunk']}: {k} {h[k]!r} differs from chunk {header['chunk']}: "
                                  f"{header[k]!r}")
@@ -108,7 +120,11 @@ def read(path: str | Path, start: datetime | str | None = None) -> dict:
             skipped[k] += s[k]
     rec = np.concatenate([r for _, r, _ in parts])
     offset = rec["first_xfer"].astype(np.float64) * header["xfer_samples"] / header["rate_hz"]
-    if start is None and header["start_time"]:
+    unix_ms = rec["unix_ms"].copy() if "unix_ms" in rec.dtype.names else np.zeros(len(rec), np.uint64)
+    time = None
+    if start is None and unix_ms.any():
+        time = clock_times(offset, unix_ms, header["window_samples"] / header["rate_hz"])
+    elif start is None and header["start_time"]:
         try:
             start = parse_time(header["start_time"])
         except ValueError:
@@ -116,15 +132,28 @@ def read(path: str | Path, start: datetime | str | None = None) -> dict:
                           stacklevel=2)
     if isinstance(start, str):
         start = parse_time(start)
-    time = None
     if start is not None:
         t0 = np.datetime64(start.replace(tzinfo=None) - (start.utcoffset() or timedelta(0)), "ms")
         time = t0 + np.round(offset * 1000).astype("timedelta64[ms]")  # UTC
     return {
         "window": rec["window"].copy(), "first_xfer": rec["first_xfer"].copy(), "offset_s": offset,
-        "time": time, "feature": rec["feature"].copy(), "scale": header["feature_scale"],
+        "time": time, "unix_ms": unix_ms, "feature": rec["feature"].copy(),
+        "scale": header["feature_scale"],
         "zero_point": header["feature_zero_point"], "header": header, "files": files, "skipped": skipped,
     }
+
+
+def clock_times(offset_s: np.ndarray, unix_ms: np.ndarray, window_s: float) -> np.ndarray:
+    """Window start times (datetime64[ms], UTC) from the clock readings of a version-2 log.
+
+    The board reads the clock when it takes the last piece of a window from its audio buffer, so a
+    reading is the window's end; the start is one window length earlier. A window without a reading
+    (`unix_ms` 0: the clock was not set yet) is placed from the last window before it that has one, or
+    from the first one that has, by the board's own sample count (`offset_s`)."""
+    known = np.flatnonzero(unix_ms)
+    ref = known[np.maximum(np.searchsorted(known, np.arange(len(unix_ms)), side="right") - 1, 0)]
+    start_ms = unix_ms[ref].astype(np.int64) - round(window_s * 1000)
+    return (start_ms + np.round((offset_s - offset_s[ref]) * 1000).astype(np.int64)).astype("datetime64[ms]")
 
 
 def read_wav(path: str | Path) -> tuple[int, np.ndarray]:

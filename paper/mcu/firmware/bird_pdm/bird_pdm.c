@@ -3,7 +3,8 @@
  * Based on the SDK kws_pdm_record scenario app (PDM DMA ring + TFLM/Ethos-U55; MIT licence, Himax).
  * On boot it runs a golden check: the LCG golden window through the full on-device
  * pipeline must reproduce the host int8 probs (bird_golden_probs, mel_assets.c).
- * Every window's int8 feature is appended to the microSD card if one is present (bird_sdlog.c). */
+ * Every window's int8 feature is appended to the microSD card if one is present (bird_sdlog.c).
+ * A XIAO in the board's socket, if there is one, gives the time and gets the results (bird_link.c). */
 
 #include <stdio.h>
 #include <stdbool.h>
@@ -29,6 +30,7 @@
 #include "common_config.h"
 #include "mel_assets.h"
 #include "bird_sdlog.h"
+#include "bird_link.h"
 
 /* DMA block limit is <8192 bytes. One lli transfer = 2 blocks = 6400 samples = 0.2048 s at
  * the measured 31250 Hz; ring of 10 buffers = 2 s slack (inference takes ~0.47 s = 2 transfers,
@@ -354,6 +356,7 @@ int bird_pdm_app(void)
 
 #if !BIRD_POWER_STAIRS
     bird_sdlog_init(freq, rate, XFER_SAMPLES, WIN_SAMPLES, golden_ok);
+    bird_link_init();
 #endif
     xprintf("bird_pdm: recording 5 s windows\n");
     /* the DMA chain is already running (started by measure_pdm_rate, self-chained in the rx cb) */
@@ -381,12 +384,20 @@ int bird_pdm_app(void)
         consumed++;
         if (++filled == XFERS_PER_WIN) {
             filled = 0;
+            /* the window's last transfer has just been taken: this is the window's end */
+            const uint64_t unix_ms = bird_link_time_ms(freq);
             if (cv_bird_run(window_buf, &res) == 0) {
                 lag = xfers_done - consumed; /* transfers completed during inference */
                 char tag[16];
                 snprintf(tag, sizeof(tag), "[win %d]", win_no++);
                 print_result(tag, &res, freq);
                 xprintf("[lag %d] %u xfers\n", win_no - 1, (unsigned)lag);
+                if (unix_ms) {
+                    char ms[16];
+                    bird_link_fmt_ms(ms, unix_ms);
+                    xprintf("[time %d] %s\n", win_no - 1, ms);
+                }
+                bird_link_result(win_no - 1, unix_ms, &res);
 #if BIRD_DUMP_EMB
                 const int8_t *e;
                 float es;
@@ -412,7 +423,7 @@ int bird_pdm_app(void)
                 }
 #endif
                 /* the window's 25 transfers are consumed - 25 .. consumed - 1 */
-                bird_sdlog_window(win_no - 1, consumed - XFERS_PER_WIN, window_buf);
+                bird_sdlog_window(win_no - 1, consumed - XFERS_PER_WIN, unix_ms, window_buf);
             }
         }
     }

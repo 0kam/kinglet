@@ -97,6 +97,14 @@ class ReadBackTest(unittest.TestCase):
             with self.assertWarns(UserWarning):
                 self.assertIsNone(boardlog.read(f)["time"])
 
+    def test_version_1_log_has_no_clock_readings(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "F0000.BIN"
+            f.write_bytes(header_bytes(0, b"") + record_bytes(0, 0, np.zeros(1280)))
+            log = boardlog.read(f)
+            np.testing.assert_array_equal(log["unix_ms"], [0])
+            self.assertIsNone(log["time"])
+
     def test_wav_length_from_file_size(self):
         with tempfile.TemporaryDirectory() as d:
             f = Path(d) / "A0000.WAV"
@@ -109,7 +117,8 @@ class ReadBackTest(unittest.TestCase):
             np.testing.assert_array_equal(x, pcm)
 
 
-C_TYPES = {"char": "S", "int8_t": "i1", "uint16_t": "<u2", "int32_t": "<i4", "uint32_t": "<u4", "float": "<f4"}
+C_TYPES = {"char": "S", "int8_t": "i1", "uint16_t": "<u2", "int32_t": "<i4", "uint32_t": "<u4", "uint64_t": "<u8",
+           "float": "<f4"}
 
 
 def parse_firmware_header(text: str) -> tuple[dict, dict]:
@@ -158,6 +167,7 @@ int main(int argc, char **argv) {
     fwrite(&h, sizeof h, 1, f);
     for (unsigned w = 0; w < 3; w++) {
         memcpy(r.magic, "KLGR", 4); r.window = w; r.first_xfer = 100 + 25 * w;
+        r.unix_ms = w ? 1765432100000ULL + 5120 * w : 0; /* clock set during window 1 */
         for (int i = 0; i < BIRD_LOG_FEATURE_LEN; i++) r.feature[i] = (signed char)(i * 7 + w);
         r.crc32 = bird_crc32(&r, offsetof(bird_log_record_t, crc32));
         fwrite(&r, sizeof r, 1, f);
@@ -175,6 +185,9 @@ int main(int argc, char **argv) {
         self.assertEqual(log["skipped"], {"bad_records": 0, "truncated_bytes": 0, "short_files": 0})
         np.testing.assert_array_equal(log["window"], [0, 1, 2])
         np.testing.assert_array_equal(log["first_xfer"], [100, 125, 150])
+        np.testing.assert_array_equal(log["unix_ms"], [0, 1765432105120, 1765432110240])
+        # a reading is the window's end; window 0 (no reading) is placed 25 transfers before window 1
+        np.testing.assert_array_equal(log["time"].astype(np.int64), 1765432100000 + 5120 * np.arange(-1, 2))
         expect = ((np.arange(1280)[None] * 7 + np.arange(3)[:, None]) & 0xFF).astype(np.uint8).view(np.int8)
         np.testing.assert_array_equal(log["feature"], expect)
         self.assertEqual((log["scale"], log["zero_point"], log["header"]["session"]), (0.5, -128, 3))

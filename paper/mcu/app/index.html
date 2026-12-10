@@ -1,0 +1,44 @@
+<!doctype html>
+<!-- Written with Claude (Anthropic) under the author's direction; see paper/README.md. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kinglet board</title>
+<style>
+  :root { --bg: #f6f5f1; --card: #fff; --ink: #1d2420; --dim: #6b736e; --line: #dedcd4; --hit: #1f6f4a; --hit-bg: #e3f1ea; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #151917; --card: #1e2421; --ink: #e8ebe8; --dim: #98a19b; --line: #313a35; --hit: #7fd1a6; --hit-bg: #1f3a2d; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, sans-serif; }
+  main { max-width: 720px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 1.25rem; margin: 8px 0 4px; }
+  p { margin: 4px 0 12px; color: var(--dim); }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0; }
+  button { font: inherit; padding: 10px 16px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--ink); }
+  button.main { background: var(--hit); border-color: var(--hit); color: var(--bg); font-weight: 600; }
+  #status { color: var(--dim); }
+  ol { list-style: none; margin: 0; padding: 0; }
+  li { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; }
+  .when { color: var(--dim); font-size: .85rem; font-variant-numeric: tabular-nums; }
+  .hit { display: flex; justify-content: space-between; gap: 12px; background: var(--hit-bg); border-radius: 6px; padding: 4px 8px; margin-top: 6px; }
+  .hit b { color: var(--hit); font-variant-numeric: tabular-nums; }
+  .hit small, .none { color: var(--dim); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Kinglet board</h1>
+  <p>Shows what a Grove Vision AI V2 running Kinglet XS hears, window by window (5.12 s each),
+     through the XIAO nRF52840 plugged into it. Connecting also sets the board's clock from this device.</p>
+  <div class="bar">
+    <button id="connect" class="main">Connect</button>
+    <button id="demo">Demo without a board</button>
+    <span id="status"></span>
+  </div>
+  <ol id="windows"></ol>
+</main>
+<script type="module" src="app.mjs"></script>
+</body>
+</html>

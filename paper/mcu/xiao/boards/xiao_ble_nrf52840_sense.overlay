@@ -1,0 +1,14 @@
+/* Written with Claude (Anthropic) under the author's direction; see paper/README.md. */
+/* On the Grove Vision AI V2 the XIAO pads D8-D10 share the microSD card's SPI lines and D4/D5
+ * the board's I2C bus: this firmware must never drive them. Only uart0 (D6 TX, D7 RX) is used. */
+&spi2 {
+	status = "disabled";
+};
+
+&i2c1 {
+	status = "disabled";
+};
+
+&pwm0 {
+	status = "disabled";
+};

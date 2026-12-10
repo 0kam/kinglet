@@ -14,7 +14,9 @@ documentation or were not recorded in a log.
 |---|---|
 | `export_int8.py` | compact output layer, deploy graph, calibration / parity windows, int8 TFLite conversion |
 | `gen_mel_assets.py` | firmware constants `firmware/bird_pdm/mel_assets.{h,c}` (mel filterbank, normalisation, input quantisation, class codes, golden reference) |
-| `firmware/bird_pdm/` | the scenario app (14 files; the microSD log is section 9) |
+| `firmware/bird_pdm/` | the scenario app (16 files; the microSD log is section 9, the link to a XIAO section 10) |
+| `xiao/` | firmware for a XIAO nRF52840 in the board's socket: clock and Bluetooth (section 10) |
+| `app/` | web page that sets the clock and lists the results over Bluetooth (section 10) |
 | `firmware/sdk.patch` | the two changes to the SDK itself (`app/main.c`, `makefile`) |
 | `board_pcm_test.py` | board vs host on 512 WABAD windows sent over the UART (mcuboard_v1) |
 | `mcurate.py` | host emulation of the board's 31,250 Hz capture (mcurate_v1b) |
@@ -211,15 +213,16 @@ capture start was not measured **[not verified]**; in the boot log of section 5 
 the bootloader's first UART line (from the `[rate]` line: 1.445 s - 1.024 s of measurement - one 0.205-s
 transfer) **[log]**. The board
 has no battery-backed clock: file dates on the card are all 2022-01-01 (`FF_FS_NORTC`), and times come from the
-host (or `START.TXT`) plus the window's position in the capture.
+host (or `START.TXT`) plus the window's position in the capture, or from the clock of a XIAO in the board's
+socket (section 10), which the board reads once per window and stores with the record.
 
 **Files.** One directory per boot, `KL0000`, `KL0001`, ... (the first unused number = the session id). In it,
 chunks of 720 windows (61.4 min) each:
 
 | File | Content |
 |---|---|
-| `Fcccc.BIN` | 128-byte header, then one 1,296-byte record per window (every window; about 0.9 MB per hour) |
-| `Dcccc.CSV` | `window,first_xfer,class,code,prob`: one row per class with p >= 0.1 (the window-detection threshold of section 2; the "other" class is not listed) |
+| `Fcccc.BIN` | 128-byte header, then one 1,304-byte record per window (every window; about 0.9 MB per hour) |
+| `Dcccc.CSV` | `window,first_xfer,class,code,prob,unix_ms`: one row per class with p >= 0.1 (the window-detection threshold of section 2; the "other" class is not listed); `unix_ms` as in the record, `0` without a time |
 | `Acccc.WAV` | only in the `BIRD_SD_AUDIO=1` build: 16-bit mono audio of the same windows in the same order, at the rate measured at boot (31,250 Hz on the board of section 5) |
 
 Header (little-endian, 128 bytes):
@@ -227,8 +230,8 @@ Header (little-endian, 128 bytes):
 | Offset | Field | Type | Content |
 |---|---|---|---|
 | 0 | magic | char[4] | `KLGH` |
-| 4 | version | uint16 | 1 |
-| 6 | header_bytes, record_bytes, feature_len | 3 x uint16 | 128, 1296, 1280 |
+| 4 | version | uint16 | 2 (version 1, read by `kinglet/boardlog.py` as well, had 1,296-byte records without `unix_ms`) |
+| 6 | header_bytes, record_bytes, feature_len | 3 x uint16 | 128, 1304, 1280 |
 | 12 | session, chunk | 2 x uint32 | directory and file numbers |
 | 20 | feature_scale | float32 | float feature = (q - zero_point) x scale |
 | 24 | feature_zero_point | int32 | |
@@ -238,15 +241,16 @@ Header (little-endian, 128 bytes):
 | 44 | model | char[40] | `kinglet-xs_pub-jp-int8` (`BIRD_MODEL_ID` in `common_config.h`) |
 | 84 | start_time | char[44] | first line of `START.TXT`, or empty |
 
-Record (1,296 bytes):
+Record (1,304 bytes):
 
 | Offset | Field | Type | Content |
 |---|---|---|---|
 | 0 | magic | char[4] | `KLGR` |
 | 4 | window | uint32 | window number, as `[win N]` on the UART |
-| 8 | first_xfer | uint32 | DMA transfer index of the window's first sample; the window starts first_xfer x xfer_samples / rate_hz s after the capture start. A gap larger than 25 means audio not stored: after an overrun, an arbitrary stretch (the partly filled window and the transfers skipped by the resync, not a whole number of windows); after a failed inference (`cv_bird_run`), exactly that window |
-| 12 | feature | int8[1280] | the trunk feature (`kinglet.embedding_from_feature` turns it into the Perch-space embedding) |
-| 1292 | crc32 | uint32 | CRC-32 (as `zlib.crc32`) of bytes 0-1291 |
+| 8 | unix_ms | uint64 | wall-clock time (Unix, ms) read from the XIAO when the main loop took the window's last transfer from the ring, i.e. at the window's end (later by the time the main loop was behind, see Timing); 0 if no XIAO answered or its clock was not set |
+| 16 | first_xfer | uint32 | DMA transfer index of the window's first sample; the window starts first_xfer x xfer_samples / rate_hz s after the capture start. A gap larger than 25 means audio not stored: after an overrun, an arbitrary stretch (the partly filled window and the transfers skipped by the resync, not a whole number of windows); after a failed inference (`cv_bird_run`), exactly that window |
+| 20 | feature | int8[1280] | the trunk feature (`kinglet.embedding_from_feature` turns it into the Perch-space embedding) |
+| 1300 | crc32 | uint32 | CRC-32 (as `zlib.crc32`) of bytes 0-1299 |
 
 Reading a card:
 
@@ -255,6 +259,7 @@ from kinglet import boardlog, embedding_from_feature
 log = boardlog.read("/media/card/KL0000", start="2026-12-05T06:00:00+09:00")  # start optional
 emb = embedding_from_feature("kinglet-xs-v0.4.0.power.onnx", log["feature"], log["scale"], log["zero_point"])
 # log["window"], log["offset_s"], log["time"] (UTC), log["skipped"] (truncated / bad records, short files)
+# without `start`, log["time"] comes from the stored clock readings (log["unix_ms"]) if there are any
 rate, audio = boardlog.read_wav("/media/card/KL0000/A0000.WAV")  # audio build only
 ```
 
@@ -315,3 +320,66 @@ Not addressed: card wear from syncing the directory entries every 5.12 s (each w
 the entries of both files, up to about 34,000 writes a day to the same logical sector, about 51,000 in the audio
 build; the card's own wear levelling is relied on), and FAT repair after a power cut during a sync
 (the file system is not journaled; a computer's disk check repairs a lost cluster).
+
+## 10. Clock and Bluetooth: a XIAO nRF52840 in the board's socket
+
+The Grove board has no clock and no radio. A Seeed XIAO nRF52840 plugged into the board's XIAO socket adds
+both: it keeps the wall-clock time, and it passes each window's result on over Bluetooth Low Energy to a web
+page. It also powers the board: the XIAO's 3V3 pin feeds the board's 3.3 V rail, so one USB-C cable (or a
+battery) on the XIAO runs both. Nothing here selects or changes what is stored: with or without a XIAO the board
+classifies every window and writes every window to the card.
+
+**Not yet run on hardware.** Both firmwares build and the page's parser and the card reader pass their checks
+(below), but the pair has not been run together: every statement in this section about behaviour on the boards
+is **[not verified]** until the bench run.
+
+**Wiring** (from Seeed's published schematic and board layout; nothing to solder if the socket is fitted):
+
+| XIAO pad | Grove board | Use here |
+|---|---|---|
+| D6 (XIAO TX) | PB6 = UART1 RX | XIAO -> board |
+| D7 (XIAO RX) | PB7 = UART1 TX | board -> XIAO |
+| 3V3 | 3.3 V rail | the XIAO's regulator powers the board |
+| D8, D9, D10 | microSD clock, data out, data in | never driven by the XIAO (`xiao/boards/*.overlay`) |
+| D4, D5 | I2C | not used |
+| D3 | reset | not used |
+
+Do not feed 5 V into the board's pin header while a XIAO sits in the socket with its USB cable connected.
+
+**Protocol** (UART1, 115,200 baud 8N1, text lines; `firmware/bird_pdm/bird_link.{h,c}` and `xiao/src/main.c`):
+
+| Direction | Line | Meaning |
+|---|---|---|
+| board -> XIAO | `?` | sent when the board takes a window's last transfer; the XIAO answers at once |
+| XIAO -> board | `T<unix ms>` | the time; `T0` while the clock is not set. No answer within 10 ms counts as no time |
+| board -> XIAO | `W,<window>,<unix ms>,<code>:<p x 1000>,...` | the five highest classes of the window, after the inference |
+
+The XIAO sends every `W` line on unchanged as Bluetooth notifications (Nordic UART Service UUIDs, device name
+`Kinglet`, pieces of at most 20 bytes), and a line `T<unix ms>` written to it over Bluetooth sets its clock. The
+clock is the time given plus the XIAO's uptime counter (32.768 kHz crystal); it is lost when the power goes, and
+its drift was not measured **[not verified]**. There is no pairing: anyone in radio range can connect, read the
+results and set the clock. With a clock reading the board also prints `[time N] <unix ms>` on its console UART.
+
+**XIAO firmware** (Zephyr 4.4.2; the toolchain of section 1 serves, `ZEPHYR_TOOLCHAIN_VARIANT=gnuarmemb`):
+
+```bash
+west build -b xiao_ble/nrf52840 paper/mcu/xiao      # the Sense variant: -b xiao_ble/nrf52840/sense
+# double-tap the XIAO's reset button, then copy build/zephyr/zephyr.uf2 onto the USB drive that appears
+```
+
+The image has no USB serial port (the USB stack would keep the fast clock running); flashing again always starts
+with the double tap.
+
+On the board side the link adds 744 bytes of ROM, 64 of data and 12 of SRAM to the logging image (same SDK copy
+and toolchain; the sizes table of section 9 predates it).
+
+**Web page** (`app/`, static files; Chrome or Edge, which have Web Bluetooth; Safari and Firefox do not):
+"Connect" sets the XIAO's clock from the phone or computer and lists each window's classes at or above 0.1
+with their names (`names.json`, made by `make_names.py`). "Demo without a board" runs the page on made-up lines.
+A browser only offers Web Bluetooth on `https://` or `localhost`:
+
+```bash
+python -m http.server -d paper/mcu/app 8000         # then open http://localhost:8000
+node paper/mcu/app/parse.test.mjs                   # check of the line parser
+python -m unittest tests.test_boardlog              # card reader, versions 1 and 2
+```

@@ -1,0 +1,1587 @@
+{
+"alpacc1": {
+"en": "Alpine Accentor",
+"ja": "イワヒバリ",
+"sci": "Prunella collaris"
+},
+"amawoo1": {
+"en": "Amami Woodcock",
+"ja": "アマミヤマシギ",
+"sci": "Scolopax mira"
+},
+"amepip": {
+"en": "American Pipit",
+"ja": "タヒバリ",
+"sci": "Anthus rubescens"
+},
+"amewig": {
+"en": "American Wigeon",
+"ja": "アメリカヒドリ",
+"sci": "Mareca americana"
+},
+"ancmur": {
+"en": "Ancient Murrelet",
+"ja": "ウミスズメ",
+"sci": "Synthliboramphus antiquus"
+},
+"arcloo": {
+"en": "Black-throated Loon",
+"ja": "オオハム",
+"sci": "Gavia arctica"
+},
+"arcwar2": {
+"en": "Kamchatka Leaf Warbler",
+"ja": "オオムシクイ",
+"sci": "Phylloscopus examinandus"
+},
+"arcwar3": {
+"en": "Japanese Leaf Warbler",
+"ja": "メボソムシクイ",
+"sci": "Phylloscopus xanthodryas"
+},
+"asbfly": {
+"en": "Asian Brown Flycatcher",
+"ja": "コサメビタキ",
+"sci": "Muscicapa dauurica"
+},
+"ashmar1": {
+"en": "Asian House Martin",
+"ja": "イワツバメ",
+"sci": "Delichon dasypus"
+},
+"ashmin1": {
+"en": "Ashy Minivet",
+"ja": "サンショウクイ",
+"sci": "Pericrocotus divaricatus"
+},
+"asistu1": {
+"en": "Asian Stubtail",
+"ja": "ヤブサメ",
+"sci": "Urosphena squameiceps"
+},
+"asrfin1": {
+"en": "Asian Rosy Finch",
+"ja": "ハギマシコ",
+"sci": "Leucosticte arctoa"
+},
+"azwmag2": {
+"en": "Azure-winged Magpie",
+"ja": "オナガ",
+"sci": "Cyanopica cyanus"
+},
+"baitea": {
+"en": "Baikal Teal",
+"ja": "トモエガモ",
+"sci": "Sibirionetta formosa"
+},
+"banswa": {
+"en": "Sand Martin",
+"ja": "ショウドウツバメ",
+"sci": "Riparia riparia"
+},
+"barswa": {
+"en": "Barn Swallow",
+"ja": "ツバメ",
+"sci": "Hirundo rustica"
+},
+"batgod": {
+"en": "Bar-tailed Godwit",
+"ja": "オオソリハシシギ",
+"sci": "Limosa lapponica"
+},
+"bawfly2": {
+"en": "Blue-and-white Flycatcher",
+"ja": "オオルリ",
+"sci": "Cyanoptila cyanomelana"
+},
+"bbrwar1": {
+"en": "Black-browed Reed Warbler",
+"ja": "コヨシキリ",
+"sci": "Acrocephalus bistrigiceps"
+},
+"bcnher": {
+"en": "Black-crowned Night Heron",
+"ja": "ゴイサギ",
+"sci": "Nycticorax nycticorax"
+},
+"bkbplo": {
+"en": "Grey Plover",
+"ja": "ダイゼン",
+"sci": "Pluvialis squatarola"
+},
+"bkfalb": {
+"en": "Black-footed Albatross",
+"ja": "クロアシアホウドリ",
+"sci": "Phoebastria nigripes"
+},
+"bkfbun2": {
+"en": "Black-faced Bunting",
+"ja": "アオジ",
+"sci": "Emberiza personata"
+},
+"bkhgul": {
+"en": "Black-headed Gull",
+"ja": "ユリカモメ",
+"sci": "Chroicocephalus ridibundus"
+},
+"bklkit": {
+"en": "Black-legged Kittiwake",
+"ja": "ミツユビカモメ",
+"sci": "Rissa tridactyla"
+},
+"bktgod": {
+"en": "Black-tailed Godwit",
+"ja": "オグロシギ",
+"sci": "Limosa limosa"
+},
+"bktgul": {
+"en": "Black-tailed Gull",
+"ja": "ウミネコ",
+"sci": "Larus crassirostris"
+},
+"bkwsti": {
+"en": "Black-winged Stilt",
+"ja": "セイタカシギ",
+"sci": "Himantopus himantopus"
+},
+"blakit1": {
+"en": "Black Kite",
+"ja": "トビ",
+"sci": "Milvus migrans"
+},
+"blawoo1": {
+"en": "Black Woodpecker",
+"ja": "クマゲラ",
+"sci": "Dryocopus martius"
+},
+"blfowl1": {
+"en": "Blakiston's Fish Owl",
+"ja": "シマフクロウ",
+"sci": "Ketupa blakistoni"
+},
+"blfspo1": {
+"en": "Black-faced Spoonbill",
+"ja": "クロツラヘラサギ",
+"sci": "Platalea minor"
+},
+"blksco2": {
+"en": "Black Scoter",
+"ja": "クロガモ",
+"sci": "Melanitta americana"
+},
+"blnter1": {
+"en": "Black-naped Tern",
+"ja": "エリグロアジサシ",
+"sci": "Sterna sumatrana"
+},
+"bncrai1": {
+"en": "Brown-cheeked Rail",
+"ja": "クイナ",
+"sci": "Rallus indicus"
+},
+"bohwax": {
+"en": "Bohemian Waxwing",
+"ja": "キレンジャク",
+"sci": "Bombycilla garrulus"
+},
+"bonpet": {
+"en": "Bonin Petrel",
+"ja": "シロハラミズナギドリ",
+"sci": "Pterodroma hypoleuca"
+},
+"brambl": {
+"en": "Brambling",
+"ja": "アトリ",
+"sci": "Fringilla montifringilla"
+},
+"brant": {
+"en": "Brant Goose",
+"ja": "コクガン",
+"sci": "Branta bernicla"
+},
+"brbsan": {
+"en": "Broad-billed Sandpiper",
+"ja": "キリアイ",
+"sci": "Calidris falcinellus"
+},
+"brebul1": {
+"en": "Brown-eared Bulbul",
+"ja": "ヒヨドリ",
+"sci": "Hypsipetes amaurotis"
+},
+"brhthr1": {
+"en": "Brown-headed Thrush",
+"ja": "アカハラ",
+"sci": "Turdus chrysolaus"
+},
+"brnboo": {
+"en": "Brown Booby",
+"ja": "カツオドリ",
+"sci": "Sula leucogaster"
+},
+"brnnod": {
+"en": "Brown Noddy",
+"ja": "クロアジサシ",
+"sci": "Anous stolidus"
+},
+"brnshr": {
+"en": "Brown Shrike",
+"ja": "アカモズ",
+"sci": "Lanius cristatus"
+},
+"brodip1": {
+"en": "Brown Dipper",
+"ja": "カワガラス",
+"sci": "Cinclus pallasii"
+},
+"buhshr1": {
+"en": "Bull-headed Shrike",
+"ja": "モズ",
+"sci": "Lanius bucephalus"
+},
+"bulpet": {
+"en": "Bulwer's Petrel",
+"ja": "アナドリ",
+"sci": "Bulweria bulwerii"
+},
+"burthr": {
+"en": "Blue Rock Thrush",
+"ja": "イソヒヨドリ",
+"sci": "Monticola solitarius"
+},
+"cacgoo1": {
+"en": "Cackling Goose",
+"ja": "シジュウカラガン",
+"sci": "Branta hutchinsii"
+},
+"carcro1": {
+"en": "Carrion Crow",
+"ja": "ハシボソガラス",
+"sci": "Corvus corone"
+},
+"categr2": {
+"en": "Western Cattle Egret",
+"ja": "アマサギ",
+"sci": "Ardea coromanda"
+},
+"chbpar3": {
+"en": "Chinese Bamboo Partridge",
+"ja": "コジュケイ",
+"sci": "Bambusicola thoracicus"
+},
+"chcsta1": {
+"en": "Chestnut-cheeked Starling",
+"ja": "コムクドリ",
+"sci": "Agropsar philippensis"
+},
+"chebun2": {
+"en": "Chestnut-eared Bunting",
+"ja": "ホオアカ",
+"sci": "Emberiza fucata"
+},
+"chpher1": {
+"en": "Chinese Pond Heron",
+"ja": "アカガシラサギ",
+"sci": "Ardeola bacchus"
+},
+"chptit1": {
+"en": "Chinese Penduline Tit",
+"ja": "ツリスガラ",
+"sci": "Remiz consobrinus"
+},
+"cinbit1": {
+"en": "Cinnamon Bittern",
+"ja": "リュウキュウヨシゴイ",
+"sci": "Botaurus cinnamomeus"
+},
+"cintit13": {
+"en": "Cinereous Tit",
+"ja": "シジュウカラ",
+"sci": "Parus cinereus"
+},
+"coatit2": {
+"en": "Coal Tit",
+"ja": "ヒガラ",
+"sci": "Periparus ater"
+},
+"combuz6": {
+"en": "Eastern Buzzard",
+"ja": "ノスリ",
+"sci": "Buteo japonicus"
+},
+"comcra": {
+"en": "Common Crane",
+"ja": "クロヅル",
+"sci": "Grus grus"
+},
+"comcuc": {
+"en": "Common Cuckoo",
+"ja": "カッコウ",
+"sci": "Cuculus canorus"
+},
+"comgol": {
+"en": "Common Goldeneye",
+"ja": "ホオジロガモ",
+"sci": "Bucephala clangula"
+},
+"comgre": {
+"en": "Common Greenshank",
+"ja": "アオアシシギ",
+"sci": "Tringa nebularia"
+},
+"comkin1": {
+"en": "Common Kingfisher",
+"ja": "カワセミ",
+"sci": "Alcedo atthis"
+},
+"commer": {
+"en": "Common Merganser",
+"ja": "カワアイサ",
+"sci": "Mergus merganser"
+},
+"commoo3": {
+"en": "Common Moorhen",
+"ja": "バン",
+"sci": "Gallinula chloropus"
+},
+"commur": {
+"en": "Common Murre",
+"ja": "ウミガラス",
+"sci": "Uria aalge"
+},
+"compea": {
+"en": "Indian Peafowl",
+"ja": "インドクジャク",
+"sci": "Pavo cristatus"
+},
+"compoc": {
+"en": "Common Pochard",
+"ja": "ホシハジロ",
+"sci": "Aythya ferina"
+},
+"comred1": {
+"en": "Common Redshank",
+"ja": "アカアシシギ",
+"sci": "Tringa totanus"
+},
+"comsan": {
+"en": "Common Sandpiper",
+"ja": "イソシギ",
+"sci": "Actitis hypoleucos"
+},
+"comshe": {
+"en": "Common Shelduck",
+"ja": "ツクシガモ",
+"sci": "Tadorna tadorna"
+},
+"comsni": {
+"en": "Common Snipe",
+"ja": "タシギ",
+"sci": "Gallinago gallinago"
+},
+"comter": {
+"en": "Common Tern",
+"ja": "アジサシ",
+"sci": "Sterna hirundo"
+},
+"copphe1": {
+"en": "Copper Pheasant",
+"ja": "ヤマドリ",
+"sci": "Syrmaticus soemmerringii"
+},
+"crekin1": {
+"en": "Crested Kingfisher",
+"ja": "ヤマセミ",
+"sci": "Megaceryle lugubris"
+},
+"cremyn": {
+"en": "Crested Myna",
+"ja": "ハッカチョウ",
+"sci": "Acridotheres cristatellus"
+},
+"crseag1": {
+"en": "Crested Serpent Eagle",
+"ja": "カンムリワシ",
+"sci": "Spilornis cheela"
+},
+"dasfly": {
+"en": "Dark-sided Flycatcher",
+"ja": "サメビタキ",
+"sci": "Muscicapa sibirica"
+},
+"daujac1": {
+"en": "Daurian Jackdaw",
+"ja": "コクマルガラス",
+"sci": "Coloeus dauuricus"
+},
+"daured1": {
+"en": "Daurian Redstart",
+"ja": "ジョウビタキ",
+"sci": "Phoenicurus auroreus"
+},
+"dunlin": {
+"en": "Dunlin",
+"ja": "ハマシギ",
+"sci": "Calidris alpina"
+},
+"dusthr1": {
+"en": "Naumann's Thrush",
+"ja": "ハチジョウツグミ",
+"sci": "Turdus naumanni"
+},
+"dusthr2": {
+"en": "Dusky Thrush",
+"ja": "ツグミ",
+"sci": "Turdus eunomus"
+},
+"duswar": {
+"en": "Dusky Warbler",
+"ja": "ムジセッカ",
+"sci": "Phylloscopus fuscatus"
+},
+"eacwar1": {
+"en": "Eastern Crowned Warbler",
+"ja": "センダイムシクイ",
+"sci": "Phylloscopus coronatus"
+},
+"eargre": {
+"en": "Black-necked Grebe",
+"ja": "ハジロカイツブリ",
+"sci": "Podiceps nigricollis"
+},
+"easmah1": {
+"en": "Eastern Marsh Harrier",
+"ja": "チュウヒ",
+"sci": "Circus spilonotus"
+},
+"eaywag": {
+"en": "Eastern Yellow Wagtail",
+"ja": "ツメナガセキレイ",
+"sci": "Motacilla tschutschensis"
+},
+"eurbul": {
+"en": "Eurasian Bullfinch",
+"ja": "ウソ",
+"sci": "Pyrrhula pyrrhula"
+},
+"eurcoo": {
+"en": "Eurasian Coot",
+"ja": "オオバン",
+"sci": "Fulica atra"
+},
+"eurcur": {
+"en": "Eurasian Curlew",
+"ja": "ダイシャクシギ",
+"sci": "Numenius arquata"
+},
+"eurhob": {
+"en": "Eurasian Hobby",
+"ja": "チゴハヤブサ",
+"sci": "Falco subbuteo"
+},
+"eurjay1": {
+"en": "Eurasian Jay",
+"ja": "カケス",
+"sci": "Garrulus glandarius"
+},
+"eurkes": {
+"en": "Common Kestrel",
+"ja": "チョウゲンボウ",
+"sci": "Falco tinnunculus"
+},
+"eurnut2": {
+"en": "Eurasian Nuthatch",
+"ja": "ゴジュウカラ",
+"sci": "Sitta europaea"
+},
+"eurnut3": {
+"en": "Northern Nutcracker",
+"ja": "ホシガラス",
+"sci": "Nucifraga caryocatactes"
+},
+"euroys1": {
+"en": "Eurasian Oystercatcher",
+"ja": "ミヤコドリ",
+"sci": "Haematopus ostralegus"
+},
+"eursis": {
+"en": "Eurasian Siskin",
+"ja": "マヒワ",
+"sci": "Spinus spinus"
+},
+"eurspa1": {
+"en": "Eurasian Sparrowhawk",
+"ja": "ハイタカ",
+"sci": "Accipiter nisus"
+},
+"eurspo1": {
+"en": "Eurasian Spoonbill",
+"ja": "ヘラサギ",
+"sci": "Platalea leucorodia"
+},
+"eursta": {
+"en": "Common Starling",
+"ja": "ホシムクドリ",
+"sci": "Sturnus vulgaris"
+},
+"eurtre1": {
+"en": "Eurasian Treecreeper",
+"ja": "キバシリ",
+"sci": "Certhia familiaris"
+},
+"eurwig": {
+"en": "Eurasian Wigeon",
+"ja": "ヒドリガモ",
+"sci": "Mareca penelope"
+},
+"eurwoo": {
+"en": "Eurasian Woodcock",
+"ja": "ヤマシギ",
+"sci": "Scolopax rusticola"
+},
+"eurwry": {
+"en": "Eurasian Wryneck",
+"ja": "アリスイ",
+"sci": "Jynx torquilla"
+},
+"eutspa": {
+"en": "Eurasian Tree Sparrow",
+"ja": "スズメ",
+"sci": "Passer montanus"
+},
+"eyethr": {
+"en": "Eyebrowed Thrush",
+"ja": "マミチャジナイ",
+"sci": "Turdus obscurus"
+},
+"faecur": {
+"en": "Far Eastern Curlew",
+"ja": "ホウロクシギ",
+"sci": "Numenius madagascariensis"
+},
+"falduc": {
+"en": "Falcated Duck",
+"ja": "ヨシガモ",
+"sci": "Mareca falcata"
+},
+"ferduc": {
+"en": "Ferruginous Duck",
+"ja": "メジロガモ",
+"sci": "Aythya nyroca"
+},
+"flfshe": {
+"en": "Flesh-footed Shearwater",
+"ja": "アカアシミズナギドリ",
+"sci": "Ardenna carneipes"
+},
+"fotswi": {
+"en": "Pacific Swift",
+"ja": "アマツバメ",
+"sci": "Apus pacificus"
+},
+"gadwal": {
+"en": "Gadwall",
+"ja": "オカヨシガモ",
+"sci": "Mareca strepera"
+},
+"gargan": {
+"en": "Garganey",
+"ja": "シマアジ",
+"sci": "Spatula querquedula"
+},
+"glagul": {
+"en": "Glaucous Gull",
+"ja": "シロカモメ",
+"sci": "Larus hyperboreus"
+},
+"glwgul": {
+"en": "Glaucous-winged Gull",
+"ja": "ワシカモメ",
+"sci": "Larus glaucescens"
+},
+"gnwtea": {
+"en": "Eurasian Teal",
+"ja": "コガモ",
+"sci": "Anas crecca"
+},
+"goldcr1": {
+"en": "Goldcrest",
+"ja": "キクイタダキ",
+"sci": "Regulus regulus"
+},
+"graher1": {
+"en": "Grey Heron",
+"ja": "アオサギ",
+"sci": "Ardea cinerea"
+},
+"grcgre1": {
+"en": "Great Crested Grebe",
+"ja": "カンムリカイツブリ",
+"sci": "Podiceps cristatus"
+},
+"grecor": {
+"en": "Great Cormorant",
+"ja": "カワウ",
+"sci": "Phalacrocorax carbo"
+},
+"greegr": {
+"en": "Great Egret",
+"ja": "ダイサギ",
+"sci": "Ardea alba"
+},
+"grekno": {
+"en": "Great Knot",
+"ja": "オバシギ",
+"sci": "Calidris tenuirostris"
+},
+"gresca": {
+"en": "Greater Scaup",
+"ja": "スズガモ",
+"sci": "Aythya marila"
+},
+"grnsan": {
+"en": "Green Sandpiper",
+"ja": "クサシギ",
+"sci": "Tringa ochropus"
+},
+"grsplo": {
+"en": "Greater Sand Plover",
+"ja": "オオメダイチドリ",
+"sci": "Anarhynchus leschenaultii"
+},
+"grswoo": {
+"en": "Great Spotted Woodpecker",
+"ja": "アカゲラ",
+"sci": "Dendrocopos major"
+},
+"grybun": {
+"en": "Grey Bunting",
+"ja": "クロジ",
+"sci": "Emberiza variabilis"
+},
+"grywag": {
+"en": "Grey Wagtail",
+"ja": "キセキレイ",
+"sci": "Motacilla cinerea"
+},
+"gwfgoo": {
+"en": "Greater White-fronted Goose",
+"ja": "マガン",
+"sci": "Anser albifrons"
+},
+"gyfbuz1": {
+"en": "Grey-faced Buzzard",
+"ja": "サシバ",
+"sci": "Butastur indicus"
+},
+"gyfwoo1": {
+"en": "Grey-headed Woodpecker",
+"ja": "ヤマゲラ",
+"sci": "Picus canus"
+},
+"gyhlap1": {
+"en": "Grey-headed Lapwing",
+"ja": "ケリ",
+"sci": "Vanellus cinereus"
+},
+"gysfly1": {
+"en": "Grey-streaked Flycatcher",
+"ja": "エゾビタキ",
+"sci": "Muscicapa griseisticta"
+},
+"gyttat1": {
+"en": "Grey-tailed Tattler",
+"ja": "キアシシギ",
+"sci": "Tringa brevipes"
+},
+"harduc": {
+"en": "Harlequin Duck",
+"ja": "シノリガモ",
+"sci": "Histrionicus histrionicus"
+},
+"hawfin": {
+"en": "Hawfinch",
+"ja": "シメ",
+"sci": "Coccothraustes coccothraustes"
+},
+"hoocra1": {
+"en": "Hooded Crane",
+"ja": "ナベヅル",
+"sci": "Grus monacha"
+},
+"horgre": {
+"en": "Horned Grebe",
+"ja": "ミミカイツブリ",
+"sci": "Podiceps auritus"
+},
+"houswi1": {
+"en": "House Swift",
+"ja": "ヒメアマツバメ",
+"sci": "Apus nipalensis"
+},
+"ijlwar1": {
+"en": "Ijima's Leaf Warbler",
+"ja": "イイジマムシクイ",
+"sci": "Phylloscopus ijimae"
+},
+"integr1": {
+"en": "Medium Egret",
+"ja": "チュウサギ",
+"sci": "Ardea intermedia"
+},
+"izuthr1": {
+"en": "Izu Thrush",
+"ja": "アカコッコ",
+"sci": "Turdus celaenops"
+},
+"jabwar": {
+"en": "Japanese Bush Warbler",
+"ja": "ウグイス",
+"sci": "Horornis diphone"
+},
+"japacc1": {
+"en": "Japanese Accentor",
+"ja": "カヤクグリ",
+"sci": "Prunella rubida"
+},
+"japfly1": {
+"en": "Black Paradise Flycatcher",
+"ja": "サンコウチョウ",
+"sci": "Terpsiphone atrocaudata"
+},
+"japgro1": {
+"en": "Japanese Grosbeak",
+"ja": "イカル",
+"sci": "Eophona personata"
+},
+"japmur1": {
+"en": "Japanese Murrelet",
+"ja": "カンムリウミスズメ",
+"sci": "Synthliboramphus wumizusume"
+},
+"japrob2": {
+"en": "Japanese Robin",
+"ja": "コマドリ",
+"sci": "Larvivora akahige"
+},
+"japspa1": {
+"en": "Japanese Sparrowhawk",
+"ja": "ツミ",
+"sci": "Tachyspiza gularis"
+},
+"japthr1": {
+"en": "Japanese Thrush",
+"ja": "クロツグミ",
+"sci": "Turdus cardis"
+},
+"japwag1": {
+"en": "Japanese Wagtail",
+"ja": "セグロセキレイ",
+"sci": "Motacilla grandis"
+},
+"japwax1": {
+"en": "Japanese Waxwing",
+"ja": "ヒレンジャク",
+"sci": "Bombycilla japonica"
+},
+"japwoo1": {
+"en": "Japanese Green Woodpecker",
+"ja": "アオゲラ",
+"sci": "Picus awokera"
+},
+"jasowl1": {
+"en": "Japanese Scops Owl",
+"ja": "オオコノハズク",
+"sci": "Otus semitorques"
+},
+"jawpig1": {
+"en": "Black Wood Pigeon",
+"ja": "カラスバト",
+"sci": "Columba janthina"
+},
+"kenplo1": {
+"en": "Kentish Plover",
+"ja": "シロチドリ",
+"sci": "Anarhynchus alexandrinus"
+},
+"labcro1": {
+"en": "Large-billed Crow",
+"ja": "ハシブトガラス",
+"sci": "Corvus macrorhynchos"
+},
+"latsni1": {
+"en": "Latham's Snipe",
+"ja": "オオジシギ",
+"sci": "Gallinago hardwickii"
+},
+"layalb": {
+"en": "Laysan Albatross",
+"ja": "コアホウドリ",
+"sci": "Phoebastria immutabilis"
+},
+"lbbgul": {
+"en": "Lesser Black-backed Gull",
+"ja": "ニシセグロカモメ",
+"sci": "Larus fuscus"
+},
+"lescuc1": {
+"en": "Lesser Cuckoo",
+"ja": "ホトトギス",
+"sci": "Cuculus poliocephalus"
+},
+"lessap2": {
+"en": "Siberian Sand Plover",
+"ja": "メダイチドリ",
+"sci": "Anarhynchus mongolus"
+},
+"lidjay1": {
+"en": "Lidth's Jay",
+"ja": "ルリカケス",
+"sci": "Garrulus lidthi"
+},
+"lirplo": {
+"en": "Little Ringed Plover",
+"ja": "コチドリ",
+"sci": "Thinornis dubius"
+},
+"litbun": {
+"en": "Little Bunting",
+"ja": "コホオアカ",
+"sci": "Emberiza pusilla"
+},
+"litegr": {
+"en": "Little Egret",
+"ja": "コサギ",
+"sci": "Egretta garzetta"
+},
+"litgre1": {
+"en": "Little Grebe",
+"ja": "カイツブリ",
+"sci": "Tachybaptus ruficollis"
+},
+"litter1": {
+"en": "Little Tern",
+"ja": "コアジサシ",
+"sci": "Sternula albifrons"
+},
+"livbul1": {
+"en": "Light-vented Bulbul",
+"ja": "シロガシラ",
+"sci": "Pycnonotus sinensis"
+},
+"lobdow": {
+"en": "Long-billed Dowitcher",
+"ja": "オオハシシギ",
+"sci": "Limnodromus scolopaceus"
+},
+"lobplo1": {
+"en": "Long-billed Plover",
+"ja": "イカルチドリ",
+"sci": "Thinornis placidus"
+},
+"loeowl": {
+"en": "Long-eared Owl",
+"ja": "トラフズク",
+"sci": "Asio otus"
+},
+"lotduc": {
+"en": "Long-tailed Duck",
+"ja": "コオリガモ",
+"sci": "Clangula hyemalis"
+},
+"lotros1": {
+"en": "Siberian Long-tailed Rosefinch",
+"ja": "ベニマシコ",
+"sci": "Carpodacus sibiricus"
+},
+"lotsti": {
+"en": "Long-toed Stint",
+"ja": "ヒバリシギ",
+"sci": "Calidris subminuta"
+},
+"lottit1": {
+"en": "Long-tailed Tit",
+"ja": "エナガ",
+"sci": "Aegithalos caudatus"
+},
+"mallar3": {
+"en": "Mallard",
+"ja": "マガモ",
+"sci": "Anas platyrhynchos"
+},
+"manduc": {
+"en": "Mandarin Duck",
+"ja": "オシドリ",
+"sci": "Aix galericulata"
+},
+"margra1": {
+"en": "Marsh Grassbird",
+"ja": "オオセッカ",
+"sci": "Helopsaltes pryeri"
+},
+"marsan": {
+"en": "Marsh Sandpiper",
+"ja": "コアオアシシギ",
+"sci": "Tringa stagnatilis"
+},
+"martit2": {
+"en": "Marsh Tit",
+"ja": "ハシブトガラ",
+"sci": "Poecile palustris"
+},
+"meabun1": {
+"en": "Meadow Bunting",
+"ja": "ホオジロ",
+"sci": "Emberiza cioides"
+},
+"melthr": {
+"en": "Chinese Hwamei",
+"ja": "ガビチョウ",
+"sci": "Garrulax canorus"
+},
+"merlin": {
+"en": "Merlin",
+"ja": "コチョウゲンボウ",
+"sci": "Falco columbarius"
+},
+"mewgul": {
+"en": "Common Gull",
+"ja": "カモメ",
+"sci": "Larus canus"
+},
+"migwar": {
+"en": "Middendorff's Grasshopper Warbler",
+"ja": "シマセンニュウ",
+"sci": "Helopsaltes ochotensis"
+},
+"mouhae1": {
+"en": "Mountain Hawk-Eagle",
+"ja": "クマタカ",
+"sci": "Nisaetus nipalensis"
+},
+"mugfly": {
+"en": "Mugimaki Flycatcher",
+"ja": "ムギマキ",
+"sci": "Ficedula mugimaki"
+},
+"mutswa": {
+"en": "Mute Swan",
+"ja": "コブハクチョウ",
+"sci": "Cygnus olor"
+},
+"narfly2": {
+"en": "Narcissus Flycatcher",
+"ja": "キビタキ",
+"sci": "Ficedula narcissina"
+},
+"narfly3": {
+"en": "Ryukyu Flycatcher",
+"ja": "リュウキュウキビタキ",
+"sci": "Ficedula owstoni"
+},
+"nohcuc1": {
+"en": "Northern Hawk-Cuckoo",
+"ja": "ジュウイチ",
+"sci": "Hierococcyx hyperythrus"
+},
+"norboo1": {
+"en": "Northern Boobook",
+"ja": "アオバズク",
+"sci": "Ninox japonica"
+},
+"norful": {
+"en": "Northern Fulmar",
+"ja": "フルマカモメ",
+"sci": "Fulmarus glacialis"
+},
+"norgos1": {
+"en": "Eurasian Goshawk",
+"ja": "オオタカ",
+"sci": "Astur gentilis"
+},
+"norhar1": {
+"en": "Hen Harrier",
+"ja": "ハイイロチュウヒ",
+"sci": "Circus cyaneus"
+},
+"norlap": {
+"en": "Northern Lapwing",
+"ja": "タゲリ",
+"sci": "Vanellus vanellus"
+},
+"norpin": {
+"en": "Northern Pintail",
+"ja": "オナガガモ",
+"sci": "Anas acuta"
+},
+"norsho": {
+"en": "Northern Shoveler",
+"ja": "ハシビロガモ",
+"sci": "Spatula clypeata"
+},
+"nutman": {
+"en": "Scaly-breasted Munia",
+"ja": "シマキンパラ",
+"sci": "Lonchura punctulata"
+},
+"ocrbun1": {
+"en": "Ochre-rumped Bunting",
+"ja": "コジュリン",
+"sci": "Emberiza yessoensis"
+},
+"okirai1": {
+"en": "Okinawa Rail",
+"ja": "ヤンバルクイナ",
+"sci": "Gallirallus okinawae"
+},
+"okiwoo1": {
+"en": "Okinawa Woodpecker",
+"ja": "ノグチゲラ",
+"sci": "Dendrocopos noguchii"
+},
+"olbpip": {
+"en": "Olive-backed Pipit",
+"ja": "ビンズイ",
+"sci": "Anthus hodgsoni"
+},
+"oricuc2": {
+"en": "Oriental Cuckoo",
+"ja": "ツツドリ",
+"sci": "Cuculus optatus"
+},
+"origre": {
+"en": "Oriental Greenfinch",
+"ja": "カワラヒワ",
+"sci": "Chloris sinica"
+},
+"orihob2": {
+"en": "Crested Honey Buzzard",
+"ja": "ハチクマ",
+"sci": "Pernis ptilorhynchus"
+},
+"orimag1": {
+"en": "Oriental Magpie",
+"ja": "カササギ",
+"sci": "Pica serica"
+},
+"oripra": {
+"en": "Oriental Pratincole",
+"ja": "ツバメチドリ",
+"sci": "Glareola maldivarum"
+},
+"oristo1": {
+"en": "Oriental Stork",
+"ja": "コウノトリ",
+"sci": "Ciconia boyciana"
+},
+"orrwar1": {
+"en": "Oriental Reed Warbler",
+"ja": "オオヨシキリ",
+"sci": "Acrocephalus orientalis"
+},
+"ortdov": {
+"en": "Oriental Turtle Dove",
+"ja": "キジバト",
+"sci": "Streptopelia orientalis"
+},
+"osprey": {
+"en": "Osprey",
+"ja": "ミサゴ",
+"sci": "Pandion haliaetus"
+},
+"pacloo": {
+"en": "Pacific Loon",
+"ja": "シロエリオオハム",
+"sci": "Gavia pacifica"
+},
+"pacreh1": {
+"en": "Pacific Reef Heron",
+"ja": "クロサギ",
+"sci": "Egretta sacra"
+},
+"pacswa5": {
+"en": "Tahiti Swallow",
+"ja": "リュウキュウツバメ",
+"sci": "Hirundo tahitica"
+},
+"pagplo": {
+"en": "Pacific Golden Plover",
+"ja": "ムナグロ",
+"sci": "Pluvialis fulva"
+},
+"palthr1": {
+"en": "Pale Thrush",
+"ja": "シロハラ",
+"sci": "Turdus pallidus"
+},
+"pelcor": {
+"en": "Pelagic Cormorant",
+"ja": "ヒメウ",
+"sci": "Urile pelagicus"
+},
+"perfal": {
+"en": "Peregrine Falcon",
+"ja": "ハヤブサ",
+"sci": "Falco peregrinus"
+},
+"pieavo1": {
+"en": "Pied Avocet",
+"ja": "ソリハシセイタカシギ",
+"sci": "Recurvirostra avosetta"
+},
+"piggui": {
+"en": "Pigeon Guillemot",
+"ja": "ウミバト",
+"sci": "Cepphus columba"
+},
+"pomjae": {
+"en": "Pomarine Jaeger",
+"ja": "トウゾクカモメ",
+"sci": "Stercorarius pomarinus"
+},
+"purher1": {
+"en": "Purple Heron",
+"ja": "ムラサキサギ",
+"sci": "Ardea purpurea"
+},
+"pygwoo1": {
+"en": "Japanese Pygmy Woodpecker",
+"ja": "コゲラ",
+"sci": "Yungipicus kizuki"
+},
+"rebfly": {
+"en": "Red-breasted Flycatcher",
+"ja": "ニシオジロビタキ",
+"sci": "Ficedula parva"
+},
+"reblei": {
+"en": "Red-billed Leiothrix",
+"ja": "ソウシチョウ",
+"sci": "Leiothrix lutea"
+},
+"rebmer": {
+"en": "Red-breasted Merganser",
+"ja": "ウミアイサ",
+"sci": "Mergus serrator"
+},
+"reccra1": {
+"en": "Red-crowned Crane",
+"ja": "タンチョウ",
+"sci": "Grus japonensis"
+},
+"redcro": {
+"en": "Red Crossbill",
+"ja": "イスカ",
+"sci": "Loxia curvirostra"
+},
+"redkno": {
+"en": "Red Knot",
+"ja": "コオバシギ",
+"sci": "Calidris canutus"
+},
+"redpol1": {
+"en": "Redpoll",
+"ja": "ベニヒワ",
+"sci": "Acanthis flammea"
+},
+"reebun": {
+"en": "Common Reed Bunting",
+"ja": "オオジュリン",
+"sci": "Emberiza schoeniclus"
+},
+"refblu1": {
+"en": "Red-flanked Bluetail",
+"ja": "ルリビタキ",
+"sci": "Tarsiger cyanurus"
+},
+"refboo": {
+"en": "Red-footed Booby",
+"ja": "アカアシカツオドリ",
+"sci": "Sula sula"
+},
+"rengre": {
+"en": "Red-necked Grebe",
+"ja": "アカエリカイツブリ",
+"sci": "Podiceps grisegena"
+},
+"renpha": {
+"en": "Red-necked Phalarope",
+"ja": "アカエリヒレアシシギ",
+"sci": "Phalaropus lobatus"
+},
+"rensti": {
+"en": "Red-necked Stint",
+"ja": "トウネン",
+"sci": "Calidris ruficollis"
+},
+"retloo": {
+"en": "Red-throated Loon",
+"ja": "アビ",
+"sci": "Gavia stellata"
+},
+"retpip": {
+"en": "Red-throated Pipit",
+"ja": "ムネアカタヒバリ",
+"sci": "Anthus cervinus"
+},
+"rhiauk": {
+"en": "Rhinoceros Auklet",
+"ja": "ウトウ",
+"sci": "Cerorhinca monocerata"
+},
+"rinphe1": {
+"en": "Common Pheasant",
+"ja": "タイリクキジ",
+"sci": "Phasianus colchicus"
+},
+"rinphe2": {
+"en": "Common Pheasant",
+"ja": "キジ",
+"sci": "Phasianus versicolor"
+},
+"rocpig": {
+"en": "Rock Dove",
+"ja": "カワラバト（ドバト）",
+"sci": "Columba livia"
+},
+"rocpta1": {
+"en": "Rock Ptarmigan",
+"ja": "ライチョウ",
+"sci": "Lagopus muta"
+},
+"rook1": {
+"en": "Rook",
+"ja": "ミヤマガラス",
+"sci": "Corvus frugilegus"
+},
+"rorpar": {
+"en": "Rose-ringed Parakeet",
+"ja": "ホンセイインコ",
+"sci": "Psittacula krameri"
+},
+"rubcra1": {
+"en": "Ruddy-breasted Crake",
+"ja": "ヒクイナ",
+"sci": "Zapornia fusca"
+},
+"rudkin1": {
+"en": "Ruddy Kingfisher",
+"ja": "アカショウビン",
+"sci": "Halcyon coromanda"
+},
+"rudtur": {
+"en": "Ruddy Turnstone",
+"ja": "キョウジョシギ",
+"sci": "Arenaria interpres"
+},
+"ruff": {
+"en": "Ruff",
+"ja": "エリマキシギ",
+"sci": "Calidris pugnax"
+},
+"rusbun": {
+"en": "Rustic Bunting",
+"ja": "カシラダカ",
+"sci": "Emberiza rustica"
+},
+"russpa2": {
+"en": "Russet Sparrow",
+"ja": "ニュウナイスズメ",
+"sci": "Passer cinnamomeus"
+},
+"ryumin1": {
+"en": "Ryukyu Minivet",
+"ja": "リュウキュウサンショウクイ",
+"sci": "Pericrocotus tegimae"
+},
+"ryurob2": {
+"en": "Ryukyu Robin",
+"ja": "アカヒゲ",
+"sci": "Larvivora komadori"
+},
+"ryurob3": {
+"en": "Okinawa Robin",
+"ja": "ホントウアカヒゲ",
+"sci": "Larvivora namiyei"
+},
+"ryusco1": {
+"en": "Ryukyu Scops Owl",
+"ja": "リュウキュウコノハズク",
+"sci": "Otus elegans"
+},
+"sakwar1": {
+"en": "Sakhalin Grasshopper Warbler",
+"ja": "エゾセンニュウ",
+"sci": "Helopsaltes amnicola"
+},
+"salwar1": {
+"en": "Sakhalin Leaf Warbler",
+"ja": "エゾムシクイ",
+"sci": "Phylloscopus borealoides"
+},
+"sancra": {
+"en": "Sandhill Crane",
+"ja": "カナダヅル",
+"sci": "Antigone canadensis"
+},
+"sander": {
+"en": "Sanderling",
+"ja": "ミユビシギ",
+"sci": "Calidris alba"
+},
+"saugul2": {
+"en": "Saunders's Gull",
+"ja": "ズグロカモメ",
+"sci": "Saundersilarus saundersi"
+},
+"scathr2": {
+"en": "White's Thrush",
+"ja": "トラツグミ",
+"sci": "Zoothera aurea"
+},
+"shtalb": {
+"en": "",
+"ja": "アホウドリ",
+"sci": "Phoebastria albatrus"
+},
+"shtsan": {
+"en": "Sharp-tailed Sandpiper",
+"ja": "ウズラシギ",
+"sci": "Calidris acuminata"
+},
+"shtshe": {
+"en": "Short-tailed Shearwater",
+"ja": "ハシボソミズナギドリ",
+"sci": "Ardenna tenuirostris"
+},
+"sibrob": {
+"en": "Siberian Blue Robin",
+"ja": "コルリ",
+"sci": "Larvivora cyane"
+},
+"sibrub": {
+"en": "Siberian Rubythroat",
+"ja": "ノゴマ",
+"sci": "Calliope calliope"
+},
+"sibthr1": {
+"en": "Siberian Thrush",
+"ja": "マミジロ",
+"sci": "Geokichla sibirica"
+},
+"skylar": {
+"en": "Eurasian Skylark",
+"ja": "ヒバリ",
+"sci": "Alauda arvensis"
+},
+"slbgul": {
+"en": "Slaty-backed Gull",
+"ja": "オオセグロカモメ",
+"sci": "Larus schistisagus"
+},
+"smew": {
+"en": "Smew",
+"ja": "ミコアイサ",
+"sci": "Mergellus albellus"
+},
+"sooshe": {
+"en": "Sooty Shearwater",
+"ja": "ハイイロミズナギドリ",
+"sci": "Ardenna grisea"
+},
+"spbduc": {
+"en": "Eastern Spot-billed Duck",
+"ja": "カルガモ",
+"sci": "Anas zonorhyncha"
+},
+"spored": {
+"en": "Spotted Redshank",
+"ja": "ツルシギ",
+"sci": "Tringa erythropus"
+},
+"stonec7": {
+"en": "Amur Stonechat",
+"ja": "ノビタキ",
+"sci": "Saxicola stejnegeri"
+},
+"strher": {
+"en": "Striated Heron",
+"ja": "ササゴイ",
+"sci": "Butorides striata"
+},
+"strshe": {
+"en": "Streaked Shearwater",
+"ja": "オオミズナギドリ",
+"sci": "Calonectris leucomelas"
+},
+"stseag": {
+"en": "Steller's Sea Eagle",
+"ja": "オオワシ",
+"sci": "Haliaeetus pelagicus"
+},
+"taibeg1": {
+"en": "Taiga Bean Goose",
+"ja": "ヒシクイ",
+"sci": "Anser fabalis"
+},
+"temsti": {
+"en": "Temminck's Stint",
+"ja": "オジロトウネン",
+"sci": "Calidris temminckii"
+},
+"tersan": {
+"en": "Terek Sandpiper",
+"ja": "ソリハシシギ",
+"sci": "Xenus cinereus"
+},
+"trspet": {
+"en": "Tristram's Storm Petrel",
+"ja": "オーストンウミツバメ",
+"sci": "Hydrobates tristrami"
+},
+"tufduc": {
+"en": "Tufted Duck",
+"ja": "キンクロハジロ",
+"sci": "Aythya fuligula"
+},
+"tunswa": {
+"en": "Tundra Swan",
+"ja": "コハクチョウ",
+"sci": "Cygnus columbianus"
+},
+"uraowl1": {
+"en": "Ural Owl",
+"ja": "フクロウ",
+"sci": "Strix uralensis"
+},
+"vartit1": {
+"en": "Varied Tit",
+"ja": "ヤマガラ",
+"sci": "Sittiparus varius"
+},
+"veggul1": {
+"en": "European Herring Gull",
+"ja": "セグロカモメ",
+"sci": "Larus vegae"
+},
+"warwhe1": {
+"en": "Warbling White-eye",
+"ja": "メジロ",
+"sci": "Zosterops japonicus"
+},
+"wetshe": {
+"en": "Wedge-tailed Shearwater",
+"ja": "オナガミズナギドリ",
+"sci": "Ardenna pacifica"
+},
+"whbpig1": {
+"en": "White-bellied Green Pigeon",
+"ja": "アオバト",
+"sci": "Treron sieboldii"
+},
+"whbwat1": {
+"en": "White-breasted Waterhen",
+"ja": "シロハラクイナ",
+"sci": "Amaurornis phoenicurus"
+},
+"whbwoo1": {
+"en": "White-backed Woodpecker",
+"ja": "オオアカゲラ",
+"sci": "Dendrocopos leucotos"
+},
+"whcsta1": {
+"en": "White-cheeked Starling",
+"ja": "ムクドリ",
+"sci": "Spodiopsar cineraceus"
+},
+"whgpig1": {
+"en": "Taiwan Green Pigeon",
+"ja": "ズアカアオバト",
+"sci": "Treron formosae"
+},
+"whimbr": {
+"en": "Eurasian Whimbrel",
+"ja": "チュウシャクシギ",
+"sci": "Numenius phaeopus"
+},
+"whiter2": {
+"en": "Whiskered Tern",
+"ja": "クロハラアジサシ",
+"sci": "Chlidonias hybrida"
+},
+"whiwag": {
+"en": "White Wagtail",
+"ja": "ハクセキレイ",
+"sci": "Motacilla alba"
+},
+"whncra1": {
+"en": "White-naped Crane",
+"ja": "マナヅル",
+"sci": "Antigone vipio"
+},
+"whoswa": {
+"en": "Whooper Swan",
+"ja": "オオハクチョウ",
+"sci": "Cygnus cygnus"
+},
+"whteag": {
+"en": "White-tailed Eagle",
+"ja": "オジロワシ",
+"sci": "Haliaeetus albicilla"
+},
+"whtnee": {
+"en": "White-throated Needletail",
+"ja": "ハリオアマツバメ",
+"sci": "Hirundapus caudacutus"
+},
+"whwsco1": {
+"en": "Stejneger's Scoter",
+"ja": "ビロードキンクロ",
+"sci": "Melanitta stejnegeri"
+},
+"wiltit1": {
+"en": "Willow Tit",
+"ja": "コガラ",
+"sci": "Poecile montanus"
+},
+"winwre4": {
+"en": "Eurasian Wren",
+"ja": "ミソサザイ",
+"sci": "Troglodytes troglodytes"
+},
+"woosan": {
+"en": "Wood Sandpiper",
+"ja": "タカブシギ",
+"sci": "Tringa glareola"
+},
+"y00621": {
+"en": "Eastern Red-rumped Swallow",
+"ja": "コシアカツバメ",
+"sci": "Cecropis daurica"
+},
+"yebwar3": {
+"en": "Yellow-browed Warbler",
+"ja": "キマユムシクイ",
+"sci": "Phylloscopus inornatus"
+},
+"yelbit": {
+"en": "Yellow Bittern",
+"ja": "ヨシゴイ",
+"sci": "Botaurus sinensis"
+},
+"yelbun1": {
+"en": "Yellow Bunting",
+"ja": "ノジコ",
+"sci": "Emberiza sulphurata"
+},
+"yetbun1": {
+"en": "Yellow-throated Bunting",
+"ja": "ミヤマホオジロ",
+"sci": "Emberiza elegans"
+},
+"zitcis1": {
+"en": "Zitting Cisticola",
+"ja": "セッカ",
+"sci": "Cisticola juncidis"
+}
+}

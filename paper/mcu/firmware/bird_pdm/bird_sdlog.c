@@ -21,6 +21,7 @@
 #include "hx_drv_gpio.h"
 #include "hx_drv_scu.h"
 
+#include "bird_link.h"
 #include "bird_sdlog.h"
 #include "common_config.h"
 #include "cvapp_bird.h"
@@ -152,7 +153,7 @@ static bool open_chunk(void)
         fail("write BIN header", r);
         return false;
     }
-    static const char csv_head[] = "window,first_xfer,class,code,prob\n";
+    static const char csv_head[] = "window,first_xfer,class,code,prob,unix_ms\n";
     if ((r = write_all(&f_csv, csv_head, sizeof(csv_head) - 1)) != FR_OK) {
         fail("write CSV header", r);
         return false;
@@ -289,7 +290,7 @@ void bird_sdlog_init(uint32_t cpu_hz, uint32_t rate_hz, uint32_t xfer_samples,
             BIRD_SD_AUDIO ? ", with raw audio" : "");
 }
 
-void bird_sdlog_window(uint32_t window, uint32_t first_xfer, const int16_t *audio)
+void bird_sdlog_window(uint32_t window, uint32_t first_xfer, uint64_t unix_ms, const int16_t *audio)
 {
     if (!active)
         return;
@@ -303,6 +304,7 @@ void bird_sdlog_window(uint32_t window, uint32_t first_xfer, const int16_t *audi
     int zp;
     cv_bird_emb(&e, &scale, &zp); /* length checked in bird_sdlog_init */
     rec.window = window;
+    rec.unix_ms = unix_ms;
     rec.first_xfer = first_xfer;
     memcpy(rec.feature, e, BIRD_LOG_FEATURE_LEN);
     rec.crc32 = bird_crc32(&rec, offsetof(bird_log_record_t, crc32));
@@ -313,12 +315,14 @@ void bird_sdlog_window(uint32_t window, uint32_t first_xfer, const int16_t *audi
     }
 
     const float *probs = cv_bird_probs();
+    char ms[16];
+    bird_link_fmt_ms(ms, unix_ms);
     for (int c = 0; c < BIRD_N_CLASSES - 1; c++) { /* last class is "other", not a detection */
         if (probs[c] < BIRD_LOG_CSV_MIN_PROB)
             continue;
         const int milli = (int)(probs[c] * 1000.0f + 0.5f); /* xprintf has no %f */
-        xsprintf(line, "%u,%u,%d,%s,%d.%03d\n", (unsigned)window, (unsigned)first_xfer, c,
-                 bird_codes[c], milli / 1000, milli % 1000);
+        xsprintf(line, "%u,%u,%d,%s,%d.%03d,%s\n", (unsigned)window, (unsigned)first_xfer, c,
+                 bird_codes[c], milli / 1000, milli % 1000, ms);
         if ((r = write_all(&f_csv, line, strlen(line))) != FR_OK) {
             fail("write CSV", r);
             return;
