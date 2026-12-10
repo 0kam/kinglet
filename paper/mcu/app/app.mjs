@@ -41,13 +41,15 @@ async function connect() {
   const device = await navigator.bluetooth.requestDevice({
     filters: [{ namePrefix: "Kinglet" }], optionalServices: [NUS(1)],
   });
-  device.addEventListener("gattserverdisconnected", () => status("Disconnected."));
+  // Properties, not addEventListener: a second Connect gets the same objects back from the
+  // browser, and added listeners would show every window once per Connect.
+  device.ongattserverdisconnected = () => status("Disconnected.");
   status("Connecting…");
   const service = await (await device.gatt.connect()).getPrimaryService(NUS(1));
   const feed = lineBuffer(show);
   const text = new TextDecoder();
   const notify = await service.getCharacteristic(NUS(3));
-  notify.addEventListener("characteristicvaluechanged", (e) => feed(text.decode(e.target.value)));
+  notify.oncharacteristicvaluechanged = (e) => feed(text.decode(e.target.value));
   await notify.startNotifications();
   await (await service.getCharacteristic(NUS(2))).writeValue(new TextEncoder().encode(`T${Date.now()}\n`));
   status("Connected; clock set. The next window appears within 6 s.");
