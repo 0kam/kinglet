@@ -142,7 +142,8 @@ The tests check against hand-computed values or exact identities: the FFT front 
 skipped files and folder-relative names (`test_analyze.py`); the model cache, the checked download and
 `kinglet.load` (`test_load.py`); species lists and packs, the exact pack against the full softmax, and the compact
 pack against Eq. (S3) of the paper's Supporting Information and against the exact pack when its "other" row is
-exact (`test_region.py`); the embedding recovered from a stored feature (`test_restore.py`); the Perch-layout
+exact (`test_region.py`); the embedding recovered from a stored feature (`test_restore.py`); the reader of the
+board's card (`test_boardlog.py`); the common-name tables (`test_names.py`); the Perch-layout
 export against Kinglet itself (`test_perch.py`); and the scoring functions of `paper/` (`test_paper_scoring.py`,
 skipped unless `pandas scikit-learn scipy torch` are installed). With Kinglet-S in the cache, `test_demo.py`
 runs it on the demonstration recordings; after `kinglet export-perch --model s --out x.onnx` (which also fetches the

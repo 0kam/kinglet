@@ -318,8 +318,9 @@ reference recorder. `Acccc.WAV` holds the windows in the order of the records in
 by an overrun is missing from both, and its gap shows in `first_xfer`. About 225 MB per hour of audio. Read it with
 `boardlog.read_wav` (correct length even after a power cut).
 
-**[not verified]** everything in this section on the board: the image was built and signed, but not flashed.
-Not addressed: card wear from syncing the directory entries every 5.12 s (each window with CSV rows rewrites
+**[log]** on the board: sessions written by both images were read back with `kinglet.boardlog` (records
+consecutive, checksums good, WAV length equal to the windows logged; runs of one minute to 2 h 20 min). Not
+verified: a full card, a card pulled while writing, days of running. Not addressed: card wear from syncing the directory entries every 5.12 s (each window with CSV rows rewrites
 the entries of both files, up to about 34,000 writes a day to the same logical sector, about 51,000 in the audio
 build; the card's own wear levelling is relied on), and FAT repair after a power cut during a sync
 (the file system is not journaled; a computer's disk check repairs a lost cluster).

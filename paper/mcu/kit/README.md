@@ -187,13 +187,14 @@ from kinglet import boardlog
 
 log = boardlog.read("/media/card/KL0000")   # the folder on the card; on Windows for example "E:/KL0000"
 log["time"]      # time of each window, in UTC
-log["window"]    # window numbers; a gap means windows the board dropped
+log["first_xfer"] # where each window starts, in audio transfers; a step over 25 means sound that was not stored
 model = kinglet.fetch("kinglet-xs-v0.4.0.power.onnx")   # the XS model, downloaded on first use
 emb = kinglet.embedding_from_feature(model, log["feature"], log["scale"], log["zero_point"])
 rate, audio = boardlog.read_wav("/media/card/KL0000/A0000.WAV")
 ```
 
-`emb` holds one embedding per window: 1,536 numbers, the same as Kinglet gives for that sound on a computer.
+`emb` holds one embedding per window: 1,536 numbers. It is close to what Kinglet XS gives on a computer for the
+same input (mean cosine similarity 0.990 in a test of 512 windows), not equal to it.
 `log["scale"]` and `log["zero_point"]` turn the stored 8-bit numbers back into ordinary numbers; pass them on
 as shown.
 

@@ -15,7 +15,7 @@ of the following gap from each recording: 160,000 board samples as they are; the
 resampled to `rate_hz`. The board's stored features are used only for bug check (1).
 
 ## Before the day
-1. Board: flash the `mcu-sdlog` firmware built with `BIRD_SD_AUDIO=1` (BUILD.md section 9). Card: FAT32 or
+1. Board: flash the firmware built with `BIRD_SD_AUDIO=1` (BUILD.md section 9). Card: FAT32 or
    exFAT, at least 1 GB free. Put `START.TXT` at the card root; its first line is the time you will power the
    board, e.g. `2026-12-10T10:00:00+09:00` (only labels the log; the analysis does not need it).
 2. Song Meter Micro 2: sample rate 32 kHz, default gain (the device has no high-pass filter setting),
