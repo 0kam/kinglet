@@ -1,6 +1,7 @@
 # 自分の種リスト
 
 種リストは、調査地にどの種がいる可能性があるかを Kinglet に伝えます。
+表計算ソフトで自分の種リストを作り、録音の解析に使えます。
 Kinglet は、その種だけを出すようになります。
 
 ## リストが役立つ理由
@@ -8,6 +9,7 @@ Kinglet は、その種だけを出すようになります。
 Kinglet は、世界中の 14,795 のクラスを知っています。
 リストがないと、調査地の種に似た声の、他の大陸の種を出すことがあります。
 リストを使うと、こうした誤りがなくなります。リストにある種のスコアは変わりません。
+スコアは、その種や音グループが聞こえる可能性をモデルが 0 から 1 の値で表したものです。
 
 ## Kinglet に付いているリスト
 
@@ -80,10 +82,16 @@ BirdNET、Raven、Audacity の出力では名前の欄に入ります。
 
 一般名は、既定では英語です。英語の名前は Kinglet に付いています。
 他の言語の名前は別のファイルにあります。言語を指定したとき、Kinglet が初回にダウンロードします。
+和名を表示するには、次のコマンドを使います。
 
 ```bash
-kinglet analyze recordings/ --species JP --names ja      # 和名
-kinglet analyze recordings/ --names de --names-file kinglet-names-v1.csv.gz   # 手元にあるファイルを使う
+kinglet analyze recordings/ --species JP --names ja
+```
+
+名前のファイルがすでに手元にあれば、`--names-file` でその場所を指定します。次の例ではドイツ語の名前を使います。
+
+```bash
+kinglet analyze recordings/ --names de --names-file kinglet-names-v1.csv.gz
 ```
 
 このファイルは、モデルと同じフォルダーに保存されます（`kinglet download` ではダウンロードしません）。
@@ -127,7 +135,11 @@ Kinglet はこれを *Phasianus versicolor*（キジ）として報告し、`rin
 
 ## マイコン用のリスト
 
-`kinglet build-pack` は、種リストに合わせてまとめた（folded）モデルの出力をファイルに書き出します。
-これが必要なのは、マイコンのような小さな機器（`--compact`）で使う場合だけです。
-または、Kinglet v0.4 で作ったパックを使い続ける場合です。
-コンピュータの上では `--species` のほうが簡単で、結果も同じです。
+**パック**とは、種リストに合わせてスコアを計算するためのファイルです。
+`kinglet build-pack` で作れます。種リストに合わせてまとめた出力を、英語で *folded* と呼びます。リストにない種は「その他」にまとめます。
+`--compact` を付けると、マイコン用の小さなパックを作れます。Kinglet v0.4 で作ったパックも使えます。
+コンピューターでは、`--species` で種リストを指定するだけです。
+
+[ボードキット](microcontroller.md)の種リストはファームウェアに組み込まれているため、リストを変えるにはファームウェアをビルドし直します。
+
+**次へ：** [検出の確認としきい値](checking-detections.md)

@@ -1,5 +1,8 @@
 # Python API
 
+Python のプログラムから録音を解析したい方のための使用例です。
+Kinglet の API は、プログラムから呼び出して検出結果などを得るための関数の集まりです。
+
 コマンドラインと Python は、同じコードを使います。
 `kinglet analyze` が書き出すものは、すべて `Kinglet.analyze` から来ています。
 
@@ -33,12 +36,13 @@ for d in result.detections:
 | フィールド | 内容 |
 |---|---|
 | `starts` | 区間の始まりの時刻（秒）。形は (n,) |
-| `embeddings` | 長さ 1 の埋め込み。形は (n, 1536) |
+| `embeddings` | 区間ごとの埋め込み。形は (n, 1536)。各行の値をそれぞれ 2 乗して足すと 1 になります（長さ 1）。 |
 | `detections` | dict のリスト。Kinglet の表の 1 行が 1 つの dict です |
 | `group_scores` | dict。グループ名 → スコア（形は (n,)）。すべての音グループについて入ります |
 
 それぞれの検出は、キー `start_s`、`end_s`、`label`、`scientific_name`、`japanese_name`、
 `common_name`、`score`、`group`（音グループの行なら `True`）を持ちます。
+スコアは、その種や音グループが聞こえる可能性をモデルが 0 から 1 の値で表したものです。
 
 音グループのしきい値は `model.group_thresholds` にあります。
 
@@ -53,14 +57,14 @@ voice = result.group_scores["human_voice"] >= model.group_thresholds["human_voic
 ```python
 from kinglet import Kinglet, decode, windows
 
-m = Kinglet("kinglet-s-v0.4.0.power.onnx", "jp.npz")       # モデルのファイルとパックのファイル
+m = Kinglet("kinglet-s-v0.4.0.power.onnx", "jp.npz")       # モデルと、選んだ種のためのパック
 starts, wins = windows(decode("field_recording.wav"))      # 32 kHz・モノラルの 5 秒区間
 embeddings, scores, groups = m.run(wins)                   # (n, 1536), (n, species), {group: (n,)}
 ```
 
 | 関数 | 働き |
 |---|---|
-| `kinglet.decode(path)` | どの音声ファイルも、32 kHz・モノラルの float32 のサンプルにします（ffmpeg が必要） |
+| `kinglet.decode(path)` | 音声ファイルを 32 kHz・モノラルの float32 のサンプルにします（ffmpeg が必要）。1 サンプルは、ある瞬間の音を数値で表したものです。 |
 | `kinglet.windows(audio, hop_s=5.0)` | サンプル → （始まりの時刻、160,000 サンプルの区間） |
 | `kinglet.stream(path, hop_s=5.0)` | `windows(decode(path))` と同じですが、最大 128 区間ずつのまとまりで返します |
 | `Kinglet(model_path, pack_path)` | モデルのファイルとパック（`.npz` ファイル、または `kinglet.pack.fold` が返すフィールド）。`names` と `names_file` も取ります |
@@ -74,9 +78,11 @@ embeddings, scores, groups = m.run(wins)                   # (n, 1536), (n, spec
 | `kinglet.pack.fold(headpack, species)` | 種リストに合わせたモデルの出力を、メモリ上に作ります |
 | `kinglet.pack.build_pack(headpack, species, out)` | 同じものを、ファイルに書き出します |
 | `kinglet.perch.export_perch(model, headpack, out)` | Perch と同じ構成の ONNX ファイル（[Perch-Hoplite で使う](perch-hoplite.md)） |
-| `kinglet.embedding_from_feature(model, feature)` | マイコンに保存した特徴から、埋め込みを作り直します |
+| `kinglet.embedding_from_feature(model, log["feature"], log["scale"], log["zero_point"])` | ボードに保存された 8 ビットの特徴量と、その尺度とゼロ点を使って埋め込みを復元します |
 | `kinglet.boardlog.read(folder)`、`kinglet.boardlog.read_wav(path)` | ボードのキットの microSD カードを読みます（[ボードのカードを読む](board-log.md)） |
 
 `export_perch` と `embedding_from_feature` には onnx パッケージが必要です: `pip install "kinglet-bio[mcu]"`。
 
 モデルのファイル、その入力と出力、パックの形式は、[モデルカード](https://github.com/0kam/kinglet/blob/main/MODEL_CARD.md) で説明しています。
+
+**次へ：** [出力の列](output-columns.md)

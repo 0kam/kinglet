@@ -1,7 +1,7 @@
 # Checking detections and thresholds
 
-Kinglet is a model. It makes mistakes.
-Check a sample of its detections before you report results.
+Before you report a species, listen to a sample of the sounds Kinglet identified.
+Use what you hear to choose a threshold, the lowest score you accept for that species.
 
 ## What a score means
 
@@ -44,7 +44,7 @@ Each group has its own fixed threshold, set during development.
 
 | group | threshold | what it catches |
 |---|---|---|
-| `human_voice` | 0.005 | clear voices; about half of the audible voices in the WABAD soundscapes |
+| `human_voice` | 0.005 | clear voices, about half the audible voices in WABAD's soundscapes (recordings of the mix of sounds at a place) |
 | `gunshot` | 0.0003 | gunshots |
 | `domestic_animal` | 0.003 | dogs, cats, chickens and other farm animals |
 | `geophony` | 0.1 | rain, wind, thunder, water, fire (provisional) |
@@ -61,3 +61,5 @@ Each group has its own fixed threshold, set during development.
 
 The [model card](https://github.com/0kam/kinglet/blob/main/MODEL_CARD.md#sound-groups)
 gives the measurements behind these numbers.
+
+**Next:** [Output columns](output-columns.md)

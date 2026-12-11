@@ -1,5 +1,8 @@
 # Common problems
 
+If Kinglet stops or a result looks wrong, look for the message or symptom below.
+Each entry explains what happened and what to check.
+
 ## `ffmpeg not found`
 
 Kinglet needs ffmpeg to read audio. Install it:
@@ -16,10 +19,10 @@ Then open a new terminal. Check with `ffmpeg -version`.
 ## The download fails, or there is no internet
 
 Kinglet downloads a model the first time you use it.
-On a computer without internet, download it elsewhere first:
+To use Kinglet on a computer without internet, download the models you need elsewhere first.
 
 ```bash
-kinglet download s xs b      # the models you need
+kinglet download s xs b
 ```
 
 The files go to Kinglet's cache folder; the command prints where it is.
@@ -74,3 +77,5 @@ See [Your first analysis](first-analysis.md#what-to-know-about-long-runs).
 Open an issue on [GitHub](https://github.com/0kam/kinglet/issues).
 Include the output of `kinglet --version`, your operating system,
 the command you ran and the full error message.
+
+**Next:** [Home](index.md)

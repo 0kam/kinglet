@@ -1,6 +1,7 @@
 # Your own species list
 
 A species list tells Kinglet which species can occur at your site.
+You can make one in a spreadsheet and use it when you analyse your recordings.
 Kinglet then reports only those species.
 
 ## Why a list helps
@@ -80,11 +81,17 @@ in the last column of the Kinglet table (`common_name`),
 and in the name field of the BirdNET, Raven and Audacity outputs.
 
 By default the names are in English. They come with Kinglet.
-Other languages come from a separate file, which Kinglet downloads the first time you ask for a language:
+Other languages come from a separate file, which Kinglet downloads the first time you ask for a language.
+For Japanese names, run this command.
 
 ```bash
-kinglet analyze recordings/ --species JP --names ja      # Japanese
-kinglet analyze recordings/ --names de --names-file kinglet-names-v1.csv.gz   # a copy you already have
+kinglet analyze recordings/ --species JP --names ja
+```
+
+If you already have the names file, give its path with `--names-file`. This example asks for German names.
+
+```bash
+kinglet analyze recordings/ --names de --names-file kinglet-names-v1.csv.gz
 ```
 
 The file is kept in the same folder as the models (`kinglet download` does not fetch it).
@@ -129,7 +136,11 @@ and the other formats show the scientific name instead.
 
 ## Lists for microcontrollers
 
-`kinglet build-pack` writes a folded model output as a file.
-You need it only for small devices such as microcontrollers (`--compact`),
-or to keep using a pack you built with Kinglet v0.4.
-On a computer, `--species` is simpler and gives the same result.
+A **pack** is a file that tells Kinglet how to score your species list.
+`kinglet build-pack` writes this file. The output is **folded** to match the list. Species outside the list go into “other”.
+Use `--compact` to make a smaller pack for a microcontroller. You can also use packs made with Kinglet v0.4.
+On a computer, pass your list with `--species`.
+
+The [board kit](microcontroller.md) has its species list built in, so changing the list means rebuilding the firmware.
+
+**Next:** [Checking detections and thresholds](checking-detections.md)

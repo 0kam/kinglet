@@ -1,23 +1,28 @@
 # Use with Perch-Hoplite
 
-[Perch-Hoplite](https://github.com/google-research/perch-hoplite) is Google's toolkit
-for searching and labelling large audio collections with embeddings.
-It can read a Perch 2.0 model in ONNX format.
+Perch-Hoplite is Google's toolkit for searching and labelling large audio collections.
+It uses embeddings, lists of numbers that describe the sound in each part of a recording.
+Follow these steps to use Kinglet in Perch-Hoplite and search your recordings. [Perch-Hoplite project](https://github.com/google-research/perch-hoplite)
+
+Perch-Hoplite can read a Perch 2.0 model in ONNX format.
 Kinglet can write itself in the same format, so Perch-Hoplite can use Kinglet instead.
 
 Tested with Perch-Hoplite 1.0.2 (`pip install "perch-hoplite[onnx]"`, no TensorFlow), Python 3.12, Linux.
 
 ## 1. Write the model file
 
+In your Kinglet environment, install the `[mcu]` extra. It adds the ONNX package used to write the file.
+
 ```bash
-pip install "kinglet-bio[mcu]"          # adds the onnx package that writes the file
+pip install "kinglet-bio[mcu]"
 kinglet export-perch --model s --out kinglet-s-perch.onnx
 ```
 
 This writes two files:
 
-- `kinglet-s-perch.onnx`: input `inputs` (batch, 160000), that is 5 s at 32 kHz;
-  outputs `embedding`, `spatial_embedding`, `spectrogram` and `label`,
+- `kinglet-s-perch.onnx`: input `inputs` (batch, 160000). Each 5-second window has 160,000 samples.
+  A sample is one measurement of the sound. Here there are 32,000 per second (32 kHz).
+  The outputs are `embedding`, `spatial_embedding`, `spectrogram` and `label`,
   the names and order of the community Perch 2.0 ONNX file;
 - `kinglet-s-perch.labels.csv`: the 14,795 class names.
 
@@ -25,7 +30,10 @@ From Python: `kinglet.perch.export_perch(model_file, headpack_file, out)`.
 
 ## 2. Load it in Perch-Hoplite
 
+Use the path to one of your recordings in place of `rec.flac`.
+
 ```python
+from kinglet import decode
 from perch_hoplite.taxonomy import namespace
 from perch_hoplite.zoo import models_onnx
 
@@ -36,7 +44,8 @@ model = models_onnx.TaxonomyModelOnnx(
     output_map={"embedding": "embedding", "logits": "label", "frontend": "spectrogram"},
     class_list={classes.namespace: classes})
 
-outputs = model.embed(audio)   # audio: mono float32 at 32 kHz, e.g. kinglet.decode("rec.flac")
+audio = decode("rec.flac")     # mono float32 at 32 kHz
+outputs = model.embed(audio)
 outputs.embeddings             # (windows, 1, 1536)
 outputs.logits["kinglet"]      # (windows, 14795); their softmax gives Kinglet's scores
 ```
@@ -86,3 +95,5 @@ The search returned the query window first, with score 1.0.
 - `spatial_embedding` and `spectrogram` are Kinglet's own feature map and log-mel spectrogram.
   They do not have the shapes of the Perch 2.0 outputs.
 - Other programs may show the model as "Perch". Label your results as Kinglet.
+
+**Next:** [Python API](python-api.md)

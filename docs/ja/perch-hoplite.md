@@ -1,7 +1,9 @@
 # Perch-Hoplite で使う
 
-[Perch-Hoplite](https://github.com/google-research/perch-hoplite) は、Google の道具一式です。
-埋め込みを使って、大量の音声を検索したりラベルを付けたりできます。
+Perch-Hoplite は、大量の録音を検索したりラベルを付けたりするための Google のツールです。
+埋め込みという、区間ごとの音を表す数値の並びを使います。
+以下の手順で Perch-Hoplite に Kinglet を読み込み、自分の録音を検索できます。[Perch-Hoplite のサイト](https://github.com/google-research/perch-hoplite)
+
 Perch-Hoplite は、ONNX 形式の Perch 2.0 モデルを読めます。
 Kinglet は自分自身を同じ形式で書き出せます。そのため Perch-Hoplite は、Perch 2.0 の代わりに Kinglet を使えます。
 
@@ -9,14 +11,17 @@ Perch-Hoplite 1.0.2（`pip install "perch-hoplite[onnx]"`、TensorFlow なし）
 
 ## 1. モデルのファイルを書き出す
 
+Kinglet の仮想環境に `[mcu]` を追加します。ファイルの書き出しに必要な onnx パッケージが入ります。
+
 ```bash
-pip install "kinglet-bio[mcu]"          # ファイルを書き出す onnx パッケージを加える
+pip install "kinglet-bio[mcu]"
 kinglet export-perch --model s --out kinglet-s-perch.onnx
 ```
 
 これで 2 つのファイルができます。
 
-- `kinglet-s-perch.onnx`: 入力は `inputs`（batch, 160000）で、32 kHz で 5 秒分です。
+- `kinglet-s-perch.onnx`: 入力は `inputs`（batch, 160000）です。音を 1 回測った値をサンプルと呼びます。
+  ここでは 1 秒あたり 32,000 サンプル（32 kHz）なので、5 秒で 160,000 サンプルです。
   出力は `embedding`、`spatial_embedding`、`spectrogram`、`label` です。
   名前と順番は、コミュニティが作った Perch 2.0 の ONNX ファイルと同じです。
 - `kinglet-s-perch.labels.csv`: 14,795 のクラスの名前です。
@@ -25,7 +30,10 @@ Python からは `kinglet.perch.export_perch(model_file, headpack_file, out)` �
 
 ## 2. Perch-Hoplite で読み込む
 
+`rec.flac` を自分の録音ファイルのパスに置き換えてください。
+
 ```python
+from kinglet import decode
 from perch_hoplite.taxonomy import namespace
 from perch_hoplite.zoo import models_onnx
 
@@ -36,12 +44,14 @@ model = models_onnx.TaxonomyModelOnnx(
     output_map={"embedding": "embedding", "logits": "label", "frontend": "spectrogram"},
     class_list={classes.namespace: classes})
 
-outputs = model.embed(audio)   # audio: 32 kHz・モノラルの float32。例: kinglet.decode("rec.flac")
+audio = decode("rec.flac")     # 32 kHz・モノラルの float32
+outputs = model.embed(audio)
 outputs.embeddings             # (windows, 1, 1536)
 outputs.logits["kinglet"]      # (windows, 14795)。そのソフトマックスが Kinglet のスコアになる
 ```
 
 デモの録音 1 本では、これらの埋め込みは Kinglet 自身の埋め込みと一致しました（コサイン類似度 0.9999997 以上）。
+スコアは、その種や音グループが聞こえる可能性をモデルが 0 から 1 の値で表したものです。
 ロジットのソフトマックスは、Kinglet のスコアと 7 × 10⁻⁷ 以内で一致しました。
 
 **`target_peak=None` を使ってください。** 既定では、Perch-Hoplite はどの区間もピークが 0.25 になるように音量を変えます。
@@ -74,7 +84,7 @@ for r in results:                    # 良いものから順に
 ```
 
 デモの録音 3 本では、12 の区間が保存されました。
-検索では、探すもとにした区間がスコア 1.0 で最初に返りました。
+検索では、見本にした区間が類似度 1.0 で先頭に来ました。
 
 ## 制限
 
@@ -86,3 +96,5 @@ for r in results:                    # 良いものから順に
 - `spatial_embedding` と `spectrogram` は、Kinglet 独自の特徴マップと対数メルスペクトログラムです。
   Perch 2.0 の出力とは形が違います。
 - 他のプログラムでは、モデルが「Perch」と表示されることがあります。結果には Kinglet と記してください。
+
+**次へ：** [Python API](python-api.md)

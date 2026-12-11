@@ -1,5 +1,8 @@
 # Python API
 
+Use these examples if you want to analyse a recording from a Python program.
+Kinglet's API is the set of functions your program can call to get detections.
+
 The command line and Python use the same code.
 Everything `kinglet analyze` writes comes from `Kinglet.analyze`.
 
@@ -33,7 +36,7 @@ It returns a `Result` with four fields:
 | field | content |
 |---|---|
 | `starts` | window start times in seconds, shape (n,) |
-| `embeddings` | unit-length embeddings, shape (n, 1536) |
+| `embeddings` | one embedding per window, shape (n, 1536). The squared values in each row add up to 1 (unit length). |
 | `detections` | a list of dicts, one per row of the Kinglet table |
 | `group_scores` | a dict: group name → scores, shape (n,), for every sound group |
 
@@ -53,14 +56,14 @@ These are the functions of Kinglet v0.4. They keep working.
 ```python
 from kinglet import Kinglet, decode, windows
 
-m = Kinglet("kinglet-s-v0.4.0.power.onnx", "jp.npz")       # a model file and a pack file
+m = Kinglet("kinglet-s-v0.4.0.power.onnx", "jp.npz")       # a model and a pack for the chosen species
 starts, wins = windows(decode("field_recording.wav"))      # 5-s windows at 32 kHz, mono
 embeddings, scores, groups = m.run(wins)                   # (n, 1536), (n, species), {group: (n,)}
 ```
 
 | function | what it does |
 |---|---|
-| `kinglet.decode(path)` | any audio file → mono float32 samples at 32 kHz (needs ffmpeg) |
+| `kinglet.decode(path)` | any audio file → mono float32 samples at 32 kHz (needs ffmpeg). A sample is one measurement of the sound. |
 | `kinglet.windows(audio, hop_s=5.0)` | samples → (start times, windows of 160,000 samples) |
 | `kinglet.stream(path, hop_s=5.0)` | like `windows(decode(path))`, but yields blocks of at most 128 windows |
 | `Kinglet(model_path, pack_path)` | a model file plus a pack (a `.npz` file, or the fields from `kinglet.pack.fold`); also takes `names` and `names_file` |
@@ -74,10 +77,12 @@ embeddings, scores, groups = m.run(wins)                   # (n, 1536), (n, spec
 | `kinglet.pack.fold(headpack, species)` | the model output for a species list, in memory |
 | `kinglet.pack.build_pack(headpack, species, out)` | the same, written to a file |
 | `kinglet.perch.export_perch(model, headpack, out)` | the Perch-layout ONNX file ([Perch-Hoplite](perch-hoplite.md)) |
-| `kinglet.embedding_from_feature(model, feature)` | rebuild embeddings from features stored on a microcontroller |
+| `kinglet.embedding_from_feature(model, log["feature"], log["scale"], log["zero_point"])` | rebuild embeddings from the board's 8-bit features using the scale and zero point stored with them |
 | `kinglet.boardlog.read(folder)`, `kinglet.boardlog.read_wav(path)` | read the microSD card of the board kit ([Reading a board's card](board-log.md)) |
 
 `export_perch` and `embedding_from_feature` need the onnx package: `pip install "kinglet-bio[mcu]"`.
 
 The [model card](https://github.com/0kam/kinglet/blob/main/MODEL_CARD.md) describes the model files,
 their inputs and outputs, and the pack format.
+
+**Next:** [Output columns](output-columns.md)

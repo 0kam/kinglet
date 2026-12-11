@@ -143,7 +143,7 @@ The tests for false detections used a threshold of 0.1 for species scores.
 
 - Kinglet reads long files in pieces and lists any files it cannot read. Files with matching names stay separate if you keep them in different folders. [Working with large folders](https://0kam.github.io/kinglet/first-analysis/#what-to-know-about-long-runs)
 - Use Kinglet from a Python program. [Python examples](https://0kam.github.io/kinglet/python-api/)
-- Try Kinglet XS on a desk with the kit for the Grove Vision AI Module V2, a small computer board. Read its detections from a microSD card. [Reading a board's card](https://0kam.github.io/kinglet/board-log/)
+- Try Kinglet XS on a desk with the kit for the Grove Vision AI Module V2, a small computer board. Read its detections from a microSD card. [Kinglet on a microcontroller](https://0kam.github.io/kinglet/microcontroller/)
 
 ## Limits
 

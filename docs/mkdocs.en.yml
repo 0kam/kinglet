@@ -4,18 +4,27 @@ site_description: Find bird species and other sounds in field recordings on an o
 repo_url: https://github.com/0kam/kinglet
 edit_uri: edit/main/docs/en/
 docs_dir: en
+markdown_extensions: [attr_list]
 theme:
   name: readthedocs
   locale: en
 nav:
   - Home: index.md
-  - Your first analysis: first-analysis.md
-  - Your own species list: species-lists.md
-  - Checking detections and thresholds: checking-detections.md
-  - Searching with embeddings: embeddings.md
-  - Use with Perch-Hoplite: perch-hoplite.md
-  - Reading a board's card: board-log.md
-  - Output columns: output-columns.md
-  - Python API: python-api.md
+  - Start here:
+      - What Kinglet is: about.md
+      - Your first analysis: first-analysis.md
+  - Working with results:
+      - Your own species list: species-lists.md
+      - Checking detections and thresholds: checking-detections.md
+  - On a microcontroller:
+      - Kinglet on a microcontroller: microcontroller.md
+      - Build and try the board kit: board-kit.md
+      - Reading the board's card: board-log.md
+  - Embeddings:
+      - Searching with embeddings: embeddings.md
+      - Use with Perch-Hoplite: perch-hoplite.md
+  - Reference:
+      - Python API: python-api.md
+      - Output columns: output-columns.md
   - Common problems: troubleshooting.md
   - 日本語: https://0kam.github.io/kinglet/ja/

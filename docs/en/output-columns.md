@@ -1,5 +1,8 @@
 # Output columns
 
+Use this page to read a Kinglet table or open detections in another program.
+You can find the file you need and look up what each column means.
+
 `kinglet analyze` writes one or more formats. Choose them with `--format`, separated by commas:
 
 ```bash
@@ -19,7 +22,7 @@ kinglet analyze recordings/ --format kinglet,birdnet,raven,audacity --out result
   A file holds one table: `--format kinglet` (the default) or `--format birdnet`.
   The table is always comma-separated, whatever the extension.
   Without `--out`, the Kinglet table goes to `kinglet_detections.csv`.
-- A name without an extension (`results`), or a folder that already exists, is a folder.
+- To write to a folder, give a name without an extension (such as `results`) or the path to an existing folder.
   A folder holds any formats. Without `--out`, other formats go to `kinglet_results/`.
   Files for each recording keep the folders of the input:
   `results/recorder1/20240501_050000.wav.selection.table.txt`.
@@ -81,5 +84,7 @@ start time, end time and a label such as `Turdus philomelos 0.900` (name and sco
 
 ## Embeddings
 
-`--embeddings DIR` writes one `.npz` file per recording, with the arrays `t_start` (seconds) and `embedding`
-(windows × 1,536, unit length, 16-bit floats). See [Searching with embeddings](embeddings.md).
+`--embeddings DIR` writes one `.npz` file per recording. It contains the arrays `t_start` (seconds) and `embedding`.
+Each embedding row holds 1,536 numbers stored as 16-bit floats. They are scaled to unit length, so their squares add up to about 1. See [Searching with embeddings](embeddings.md).
+
+**Next:** [Common problems](troubleshooting.md)

@@ -4,18 +4,27 @@ site_description: 録音から鳥の種や他の音を、普通のノートパ�
 repo_url: https://github.com/0kam/kinglet
 edit_uri: edit/main/docs/ja/
 docs_dir: ja
+markdown_extensions: [attr_list]
 theme:
   name: readthedocs
   locale: ja
 nav:
   - ホーム: index.md
-  - はじめての解析: first-analysis.md
-  - 自分の種リスト: species-lists.md
-  - 検出の確認としきい値: checking-detections.md
-  - 埋め込みで探す: embeddings.md
-  - Perch-Hoplite で使う: perch-hoplite.md
-  - ボードのカードを読む: board-log.md
-  - 出力の列: output-columns.md
-  - Python API: python-api.md
+  - はじめに:
+      - Kinglet とは: about.md
+      - はじめての解析: first-analysis.md
+  - 解析結果を使う:
+      - 自分の種リスト: species-lists.md
+      - 検出の確認としきい値: checking-detections.md
+  - マイコンボードで使う:
+      - マイコンボードで使う Kinglet: microcontroller.md
+      - ボードキットを組み立てて試す: board-kit.md
+      - ボードのカードを読む: board-log.md
+  - 埋め込み:
+      - 埋め込みで探す: embeddings.md
+      - Perch-Hoplite で使う: perch-hoplite.md
+  - リファレンス:
+      - Python API: python-api.md
+      - 出力の列: output-columns.md
   - よくある問題: troubleshooting.md
   - English: https://0kam.github.io/kinglet/

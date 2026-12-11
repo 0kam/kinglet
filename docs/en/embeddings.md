@@ -1,14 +1,19 @@
 # Searching with embeddings
 
-An embedding is a list of 1,536 numbers that describes a 5-second window.
+Use this page to find calls that sound like an example you choose.
+An embedding is a list of 1,536 numbers describing one 5-second section of a recording.
+The search lists the sections, called windows, in order of similarity to your example.
+
 Windows that sound alike have embeddings that point the same way.
 You can use them to find more calls like an example,
 or to train a classifier for a sound that Kinglet does not know.
 
 ## Save the embeddings
 
+Use the folder that holds your recordings. To try the demo, replace `recordings/` with the folder printed by `kinglet demo`.
+
 ```bash
-kinglet analyze recordings/ --embeddings emb/
+kinglet analyze "recordings/" --embeddings emb/
 ```
 
 Kinglet writes one file per recording into `emb/`, in the same folders as the recordings:
@@ -16,7 +21,8 @@ Kinglet writes one file per recording into `emb/`, in the same folders as the re
 Each file holds two arrays:
 
 - `t_start`: the start time of every window, in seconds;
-- `embedding`: one row of 1,536 numbers per window (16-bit floats, unit length).
+- `embedding`: one row of 1,536 numbers per window, stored as 16-bit floats.
+  Each row is scaled to **unit length**. If you square its numbers and add them up, you get about 1.
 
 ## Find windows like an example
 
@@ -42,7 +48,7 @@ for i in np.argsort(-similarity)[:5]:
     print(f"{files[i]}  {starts[i]:5.1f} s  {similarity[i]:.3f}")
 ```
 
-On the three demo recordings (`kinglet analyze <demo folder> --embeddings emb/`) it prints:
+With embeddings from the three demo recordings, the script prints these matches.
 
 ```text
 BIAL_20210420_071504_0-20s.flac    5.0 s  1.000
@@ -59,7 +65,8 @@ For many recordings, use a search index such as [Perch-Hoplite](perch-hoplite.md
 ## Using Kinglet and Perch 2.0 together
 
 Kinglet's embeddings are close to those of Perch 2.0.
-On the WABAD soundscapes, the mean cosine similarity between the two models' embeddings
+WABAD contains soundscapes, recordings of the mix of sounds at a place.
+On these recordings, the mean cosine similarity between the two models' embeddings
 of the same window is 0.87 (`b`), 0.86 (`s`) and 0.83 (`xs`).
 So you can, for example, search a Kinglet archive with Perch examples.
 In few-shot retrieval this kept 93–100% of Perch's own retrieval accuracy.
@@ -72,3 +79,5 @@ perch = perch / np.linalg.norm(perch, axis=1, keepdims=True)
 ```
 
 The [model card](https://github.com/0kam/kinglet/blob/main/MODEL_CARD.md) has the measurements.
+
+**Next:** [Use with Perch-Hoplite](perch-hoplite.md)
