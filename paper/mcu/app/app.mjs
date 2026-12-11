@@ -13,6 +13,21 @@ const names = await fetch("names.json").then((r) => r.json()).catch(() => ({}));
 
 const set = (id, text, cls = "") => { $(id).textContent = text; $(id).className = cls; };
 
+// Species names: the language chosen on the page first, the other names small beside it.
+const LANGS = ["ja", "en", "sci"];
+function label(el) {
+  const n = names[el.dataset.code] ?? {};
+  const first = $("lang").value;
+  const rest = LANGS.filter((l) => l !== first && n[l] && n[l] !== n[first]);
+  el.textContent = `${n[first] || n.en || n.sci || el.dataset.code} `;
+  el.appendChild(document.createElement("small")).textContent = rest.map((l) => n[l]).join(" · ");
+}
+try { $("lang").value = localStorage.getItem("lang") ?? (navigator.language.startsWith("ja") ? "ja" : "en"); } catch {}
+$("lang").addEventListener("change", () => {
+  try { localStorage.setItem("lang", $("lang").value); } catch {}
+  document.querySelectorAll("[data-code]").forEach(label);
+});
+
 function show(line) {
   const card = parseCard(line);
   if (card) {
@@ -32,12 +47,11 @@ function show(line) {
   when.textContent = `${w.time ? w.time.toLocaleString() : "clock not set"} · window ${w.window}`;
   const hits = w.top.filter((t) => t.code !== "other" && t.prob >= MIN_PROB);
   for (const t of hits) {
-    const n = names[t.code] ?? {};
     const row = li.appendChild(document.createElement("div"));
     row.className = "hit";
     const name = row.appendChild(document.createElement("span"));
-    name.textContent = `${n.ja || n.en || t.code} `;
-    name.appendChild(document.createElement("small")).textContent = [n.ja && n.en, n.sci].filter(Boolean).join(" · ");
+    name.dataset.code = t.code;
+    label(name);
     row.appendChild(document.createElement("b")).textContent = t.prob.toFixed(2);
   }
   if (!hits.length) {

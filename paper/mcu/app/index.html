@@ -16,6 +16,8 @@
   h1 { font-size: 1.25rem; margin: 8px 0 4px; }
   p { margin: 4px 0 12px; color: var(--dim); }
   .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0; }
+  select { font: inherit; padding: 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--ink); }
+  label { color: var(--dim); }
   button { font: inherit; padding: 10px 16px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--ink); }
   button.main { background: var(--hit); border-color: var(--hit); color: var(--bg); font-weight: 600; }
   #status { color: var(--dim); }
@@ -59,7 +61,14 @@
 
   <section id="live" hidden>
     <p>What the board hears, window by window (5.12 s each): the classes at 0.1 or above.</p>
-    <div class="bar"><button id="demo">Demo without a board</button></div>
+    <div class="bar">
+      <button id="demo">Demo without a board</button>
+      <label>Names <select id="lang">
+        <option value="ja">日本語</option>
+        <option value="en">English</option>
+        <option value="sci">Scientific</option>
+      </select></label>
+    </div>
     <ol id="windows"></ol>
   </section>
 </main>
