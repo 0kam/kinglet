@@ -90,7 +90,8 @@ kinglet analyze recordings/ --names de --names-file kinglet-names-v1.csv.gz   # 
 ファイルにその言語の名前がない種には、英語の名前を付けます。
 ファイルをダウンロードできないときは、Kinglet はそのことを 1 行で伝え、英語の名前を使います。
 
-種リストに `common_name` の列があれば、常にそちらが優先されます。Kinglet は空の欄だけを埋めます。
+種リストの行に `common_name` があれば、その名前を使います。空欄の場合は、まず名前の表でその行の
+`scientific_name` を探します。一致する名前がなければ、次に `vocab_index` で探します。
 
 一般名のないクラスもあります。たとえば多くの昆虫やカエルです。その `common_name` は空になり、
 他の形式では代わりに学名を示します。

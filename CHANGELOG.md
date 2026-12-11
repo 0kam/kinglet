@@ -31,6 +31,7 @@ New:
   first use and checked by SHA-256 (`--names-file` for a local copy); without it Kinglet falls back to English
   with a one-line warning. `kinglet.common_names`. The tables are built by `names/build_names.py` from pinned
   public files.
+  A species row uses its own `common_name`, then the name for its `scientific_name`, then the name at its `vocab_index`.
 
 Fixed:
 

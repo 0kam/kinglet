@@ -141,6 +141,21 @@ class Column(unittest.TestCase):
         )
         self.assertEqual([r[-1] for r in rows[1:]], ["ヨーロッパコマドリ", EN_LABEL["Turdus merula"]])
 
+    def test_common_name_precedence_with_pinned_indices(self):
+        names = self.d / "toy-names.csv.gz"
+        with gzip.open(names, "wt", encoding="utf-8") as f:
+            f.write("vocab_index,label,de\n0,Erithacus rubecula,Rotkehlchen\n1,Turdus merula,Amsel\n"
+                    "2,Aus bus,Testvogel\n")
+        species = [
+            {"scientific_name": "Erithacus rubecula", "vocab_index": 1},
+            {"scientific_name": "Unknown species", "vocab_index": 2},
+            {"scientific_name": "Turdus merula", "vocab_index": 0, "common_name": "My blackbird"},
+        ]
+        fields, _ = pack.fold(self.d / "hp.npz", species, groups={})
+        with mock.patch.object(kinglet, "VOCAB", 4), mock.patch("onnxruntime.InferenceSession", FirstSamplesSession):
+            model = kinglet.Kinglet(self.d / "toy.onnx", fields, names="de", names_file=names)
+        self.assertEqual(model.common_names, ["Rotkehlchen", "Testvogel", "My blackbird"])
+
     def test_unknown_language_is_one_line(self):
         with self.assertRaises(SystemExit) as cm:
             self.analyze(
@@ -153,8 +168,7 @@ class Column(unittest.TestCase):
         self.assertIn("no names in 'xx'", str(cm.exception.code))
 
     def test_vocab_index_of_a_full_vocabulary_pack(self):
-        """An exact pack over the 14,795-class head names a row by its class even under another scientific name
-        (lists such as the Japan list pin vocab_index)."""
+        """An exact pack over the 14,795-class head uses the pinned class's name for an unknown scientific name."""
         np.savez(
             self.d / "full.npz",
             W=np.zeros((kinglet.VOCAB, 4), np.float16),

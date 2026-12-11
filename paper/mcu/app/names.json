@@ -115,7 +115,7 @@
 "sci": "Phoebastria nigripes"
 },
 "bkfbun2": {
-"en": "Black-faced Bunting",
+"en": "Masked Bunting",
 "ja": "アオジ",
 "sci": "Emberiza personata"
 },
@@ -260,7 +260,7 @@
 "sci": "Corvus corone"
 },
 "categr2": {
-"en": "Western Cattle Egret",
+"en": "Eastern Cattle Egret",
 "ja": "アマサギ",
 "sci": "Ardea coromanda"
 },
@@ -1235,7 +1235,7 @@
 "sci": "Phasianus colchicus"
 },
 "rinphe2": {
-"en": "Common Pheasant",
+"en": "Green Pheasant",
 "ja": "キジ",
 "sci": "Phasianus versicolor"
 },
@@ -1460,7 +1460,7 @@
 "sci": "Sittiparus varius"
 },
 "veggul1": {
-"en": "European Herring Gull",
+"en": "Vega Gull",
 "ja": "セグロカモメ",
 "sci": "Larus vegae"
 },

@@ -91,7 +91,8 @@ The file is kept in the same folder as the models (`kinglet download` does not f
 Where the file has no name in your language for a species, Kinglet gives the English name.
 If the file cannot be downloaded, Kinglet says so in one line and uses English names.
 
-A `common_name` column in your species list always wins: Kinglet uses your names, and fills in only empty cells.
+Kinglet uses the row's `common_name` if you supply one. Otherwise, it looks up the row's `scientific_name`
+in the names table. If the table has no name for that label, Kinglet uses the name at `vocab_index` when available.
 
 Some classes have no common name, for example many insects and frogs. Their `common_name` is empty,
 and the other formats show the scientific name instead.

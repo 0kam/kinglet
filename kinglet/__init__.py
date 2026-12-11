@@ -24,7 +24,6 @@ graph as a DFT matrix product, for runtimes without numpy). Kinglet accepts eith
 v0.2 single-file models (logits in the graph) are not supported by this version.
 """
 
-import csv
 import gzip
 import hashlib
 import http.client
@@ -40,6 +39,7 @@ from pathlib import Path
 
 import numpy as np
 
+from ._names import _read_names, _row_common_name
 from .pack import DEAD_BIAS, fold, load_pack, read_species_csv
 
 SR = 32_000
@@ -126,21 +126,6 @@ def _download(url: str, path: Path, sha256: str) -> Path:
         if part and part.exists():
             part.unlink()
     return path
-
-
-def _read_names(lines, column: str) -> tuple[dict[int, str], dict[str, str]]:
-    """({vocab index: name}, {Perch label: name}) from a names table; '#' lines are its notes."""
-    rows = csv.reader(line for line in lines if not line.startswith("#"))
-    head = next(rows)
-    if column not in head:
-        langs = ", ".join(h for h in head if h not in ("vocab_index", "label", "source"))
-        raise ValueError(f"no names in {column!r}; the names file has: {langs}")
-    k = head.index(column)
-    by_index, by_label = {}, {}
-    for r in rows:
-        if r[k]:
-            by_index[int(r[0])] = by_label[r[1]] = r[k]
-    return by_index, by_label
 
 
 def common_names(lang: str = "en", path: str | Path | None = None) -> tuple[dict[int, str], dict[str, str]]:
@@ -331,7 +316,8 @@ class Result:
 class Kinglet:
     """Trunk ONNX + head pack (a .npz file, or the fields kinglet.pack.fold returns). `classes` rows:
     (ebird_code, scientific_name, japanese_name); `common_names`: the species list's common_name, else the
-    name in the language `names` (see common_names; "" if there is none);
+    name in the language `names` looked up by scientific_name, then by vocabulary index if available.
+    A row with no common name gets "".
     `group_thresholds` (also `groups`) maps group name -> operating threshold (or None if not calibrated)."""
 
     def __init__(self, model_path: str | Path, pack_path: str | Path | dict, threads: int = 4,
@@ -357,7 +343,7 @@ class Kinglet:
         by_index, by_label = common_names(names, names_file)
         full = self.cols is not None and len(self.W) == VOCAB + 1  # exact pack over the Perch 2.0 head
         vocab = self.cols if full else [-1] * n  # its column is each row's vocabulary index
-        self.common_names = [str(own) or by_index.get(int(v)) or by_label.get(sci, "")
+        self.common_names = [_row_common_name(str(own), sci, int(v), by_index, by_label)
                              for own, v, (_, sci, _) in zip(p.get("common_name", [""] * n), vocab, self.classes)]
         self.group_cols = p["group_cols"]
         self.groups = self.group_thresholds = p["group_thresholds"]
