@@ -93,6 +93,25 @@ kinglet analyze recordings/ --names de --names-file kinglet-names-v1.csv.gz   # 
 種リストの行に `common_name` があれば、その名前を使います。空欄の場合は、まず名前の表でその行の
 `scientific_name` を探します。一致する名前がなければ、次に `vocab_index` で探します。
 
+### `JP` リストでの和名
+
+和名は名前のファイルから取ります。日本鳥類目録の和名ではありません。
+そのため `JP` リストの一部の種では、日本で使われる名前と違う名前が出ます。
+
+| リストの学名 | 表示される名前 | 日本での名前 |
+|---|---|---|
+| *Anthus rubescens* | アメリカタヒバリ | タヒバリ |
+| *Hirundo tahitica* | タヒチツバメ | リュウキュウツバメ |
+| *Saxicola stejnegeri* | シベリアノビタキ | ノビタキ |
+| *Anser fabalis* | オオヒシクイ | ヒシクイ |
+| *Columba livia* | カワラバト | カワラバト（ドバト） |
+
+*Butorides striata*（ササゴイ）は、ファイルに和名がないので英名で出ます。
+*Phoebastria albatrus*（アホウドリ）は、モデルのクラスにないので検出されません。
+リストにあるキジ類 2 種は、モデルでは 1 つのクラスです。
+Kinglet はこれを *Phasianus versicolor*（キジ）として報告し、`rinphe1`（*P. colchicus*）について「listed more than once, kept once」という警告を出します。
+自分の名前を出したいときは、リストをコピーして `common_name` の列を足してください。
+
 一般名のないクラスもあります。たとえば多くの昆虫やカエルです。その `common_name` は空になり、
 他の形式では代わりに学名を示します。
 

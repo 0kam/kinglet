@@ -80,6 +80,8 @@ Detections and scores are the same as in v0.4.0 for the same model, list and opt
   species list had one), filled with English names unless `--names` gives another language; a `common_name` in
   the species list still wins. The `Common name` of the BirdNET, Raven and Audacity outputs is now that name
   where v0.4 showed the scientific name.
+- **Pheasants in `JP`.** The model has one class for *Phasianus versicolor* and *P. colchicus*; `--species JP` now
+  reports it as *P. versicolor* (Green Pheasant, the species native to Japan).
 - **Japanese names.** Kinglet no longer ships the Japanese names of the Check-list of Japanese Birds. `JP` is now
   a list inside the package with scientific names and codes only, so the `japanese_name` column stays empty
   with `--species JP`; use `--names ja` for Japanese common names (in `common_name`). The v0.4.0 release

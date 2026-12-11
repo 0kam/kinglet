@@ -94,6 +94,25 @@ If the file cannot be downloaded, Kinglet says so in one line and uses English n
 Kinglet uses the row's `common_name` if you supply one. Otherwise, it looks up the row's `scientific_name`
 in the names table. If the table has no name for that label, Kinglet uses the name at `vocab_index` when available.
 
+### Japanese names with the `JP` list
+
+The Japanese names come from the names file, not from the Check-list of Japanese Birds.
+For a few species of the `JP` list they differ from the names used in Japan:
+
+| scientific name in the list | name shown | name in Japan |
+|---|---|---|
+| *Anthus rubescens* | アメリカタヒバリ | タヒバリ |
+| *Hirundo tahitica* | タヒチツバメ | リュウキュウツバメ |
+| *Saxicola stejnegeri* | シベリアノビタキ | ノビタキ |
+| *Anser fabalis* | オオヒシクイ | ヒシクイ |
+| *Columba livia* | カワラバト | カワラバト（ドバト） |
+
+*Butorides striata* (ササゴイ) has no Japanese name in the file and is shown in English.
+*Phoebastria albatrus* (アホウドリ) is not among the model's classes and is never detected.
+The model has one class for the two pheasants of the list.
+Kinglet reports it as *Phasianus versicolor* (キジ) and warns that `rinphe1` (*P. colchicus*) was "listed more than once, kept once".
+To show your own names, add a `common_name` column to a copy of the list.
+
 Some classes have no common name, for example many insects and frogs. Their `common_name` is empty,
 and the other formats show the scientific name instead.
 
