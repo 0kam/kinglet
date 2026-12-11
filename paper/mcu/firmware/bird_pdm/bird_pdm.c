@@ -2,7 +2,9 @@
 /* Grove Vision AI V2 bird classifier: PDM mic (measured 31,250 Hz) -> 160,000-sample windows -> Kinglet XS.
  * Based on the SDK kws_pdm_record scenario app (PDM DMA ring + TFLM/Ethos-U55; MIT licence, Himax).
  * On boot it runs a golden check: the LCG golden window through the full on-device
- * pipeline must reproduce the host int8 probs (bird_golden_probs, mel_assets.c). */
+ * pipeline must reproduce the host int8 probs (bird_golden_probs, mel_assets.c).
+ * Every window's int8 feature is appended to the microSD card if one is present (bird_sdlog.c).
+ * A XIAO in the board's socket, if there is one, gives the time and gets the results (bird_link.c). */
 
 #include <stdio.h>
 #include <stdbool.h>
@@ -27,13 +29,24 @@
 #include "cvapp_bird.h"
 #include "common_config.h"
 #include "mel_assets.h"
+#include "bird_sdlog.h"
+#include "bird_link.h"
 
 /* DMA block limit is <8192 bytes. One lli transfer = 2 blocks = 6400 samples = 0.2048 s at
- * the measured 31250 Hz; ring of 10 buffers = 2 s slack (inference takes ~0.47 s = 2 transfers). */
+ * the measured 31250 Hz; ring of 10 buffers = 2 s slack (inference takes ~0.47 s = 2 transfers,
+ * the rest is left for the card write). */
 #define BLK_BYTES    6400 /* not 8000: the DMA rounds blocks up to 8192 B (measured), 6400 stays exact */
 #define BLK_NUM      2
 #define XFER_SAMPLES (BLK_NUM * BLK_BYTES / 2) /* 6400 samples = 0.2 s */
+/* 1: also store each window's raw 16-bit audio on the card (`make BIRD_SD_AUDIO=1`). */
+#ifndef BIRD_SD_AUDIO
+#define BIRD_SD_AUDIO 0
+#endif
+#if BIRD_SD_AUDIO
+#define NUM_BUFF     20 /* 4.1 s of slack for the 320 KB audio write per window */
+#else
 #define NUM_BUFF     10
+#endif
 #define WIN_SAMPLES  160000
 #define XFERS_PER_WIN (WIN_SAMPLES / XFER_SAMPLES) /* 25 */
 
@@ -90,10 +103,74 @@ static void app_pdm_setting(void)
 #define BIRD_PCM_TEST 0
 #endif
 
+/* 1: sleep (WFI) while waiting for the next DMA transfer instead of spinning (`make BIRD_IDLE_WFI=1`). */
+#ifndef BIRD_IDLE_WFI
+#define BIRD_IDLE_WFI 0
+#endif
+
+/* 1: measurement build for the power breakdown (`make BIRD_POWER_STAIRS=1`), not for use. One boot steps
+ * through: 20 s spinning and 20 s sleeping before any audio transfer; 100 transfers (20.48 s) of audio
+ * capture alone, spinning, then 100 sleeping between transfers; model load and golden checks; then windows
+ * in groups of STAIR_WINS, alternating spinning and sleeping between transfers, the first two groups
+ * without the card and every later group with logging. */
+#ifndef BIRD_POWER_STAIRS
+#define BIRD_POWER_STAIRS 0
+#endif
+#define STAIR_HOLD_S 20
+#define STAIR_XFERS  100
+#define STAIR_WINS   4
+
+#if BIRD_POWER_STAIRS
+static bool idle_wfi = false;
+#elif BIRD_IDLE_WFI
+#define idle_wfi true
+#endif
+
+/* Wait until DMA transfer `consumed` has completed. */
+static inline void wait_xfer(uint32_t consumed)
+{
+#if BIRD_IDLE_WFI || BIRD_POWER_STAIRS
+    while (idle_wfi && xfers_done == consumed) {
+        /* checked with interrupts masked, so a transfer completing here still ends the WFI */
+        __disable_irq();
+        if (xfers_done == consumed)
+            __WFI();
+        __enable_irq();
+    }
+#endif
+    while (xfers_done == consumed) {}
+}
+
+#if BIRD_POWER_STAIRS
+/* Stay `seconds` in place, spinning or asleep (the SysTick interrupt ends each WFI within 2^24 cycles). */
+static void stairs_hold(uint32_t freq, uint32_t seconds, bool sleep)
+{
+    uint32_t t0, l0, t, l;
+    SystemGetTick(&t0, &l0);
+    do {
+        if (sleep)
+            __WFI();
+        SystemGetTick(&t, &l);
+    } while ((int64_t)(l - l0) * CPU_CLK + (int64_t)t0 - (int64_t)t < (int64_t)seconds * freq);
+}
+
+/* Take `n` transfers from the ring as the main loop does, without inference; returns the next transfer. */
+static uint32_t stairs_audio(uint32_t consumed, uint32_t n)
+{
+    for (uint32_t i = 0; i < n; i++, consumed++) {
+        wait_xfer(consumed);
+        int16_t *src = audio_buf[consumed % NUM_BUFF];
+        SCB_InvalidateDCache_by_Addr((uint32_t *)src, sizeof(audio_buf[0]));
+        memcpy(&window_buf[(i % XFERS_PER_WIN) * XFER_SAMPLES], src, sizeof(audio_buf[0]));
+    }
+    return consumed;
+}
+#endif
+
 /* Boot-time rate check of the ACTIVE config: time 5 DMA transfers (32000 samples).
  * The driver's real output rate does not follow the SDK comments (FREQ_32K + OSR 6 measured
  * 64 kHz), and re-initing the driver per combo hangs, so measure once with the real config. */
-static void measure_pdm_rate(uint32_t freq)
+static uint32_t measure_pdm_rate(uint32_t freq)
 {
     xfers_done = 0;
     hx_drv_pdm_dma_lli_transfer((void *)audio_buf[0], BLK_NUM, BLK_BYTES, 0);
@@ -104,8 +181,10 @@ static void measure_pdm_rate(uint32_t freq)
     SystemGetTick(&t2, &l2);
     uint32_t cyc = (l2 - l1) * CPU_CLK + (t1 - t2);
     uint32_t us = cyc / (freq / 1000000);
+    const uint32_t rate = (uint32_t)((uint64_t)5 * XFER_SAMPLES * 1000000 / us);
     xprintf("[rate] %d samples in %u us -> %u Hz\n", 5 * XFER_SAMPLES, (unsigned)us,
-            (unsigned)((uint64_t)5 * XFER_SAMPLES * 1000000 / us));
+            (unsigned)rate);
+    return rate;
 }
 
 static void print_result(const char *tag, const bird_result_t *r, uint32_t freq)
@@ -245,7 +324,22 @@ int bird_pdm_app(void)
 #endif
     hx_drv_swreg_aon_get_pllfreq(&freq);
 
-    measure_pdm_rate(freq);
+#if BIRD_POWER_STAIRS
+    xprintf("[stairs] spin, no transfer\n");
+    stairs_hold(freq, STAIR_HOLD_S, false);
+    xprintf("[stairs] sleep, no transfer\n");
+    stairs_hold(freq, STAIR_HOLD_S, true);
+#endif
+    const uint32_t rate = measure_pdm_rate(freq);
+#if BIRD_POWER_STAIRS
+    xprintf("[stairs] audio, spin\n");
+    uint32_t stair_next = stairs_audio(xfers_done, STAIR_XFERS);
+    xprintf("[stairs] audio, sleep\n");
+    idle_wfi = true;
+    stair_next = stairs_audio(stair_next, STAIR_XFERS);
+    idle_wfi = false;
+    xprintf("[stairs] model load, lag %u xfers\n", (unsigned)(xfers_done - stair_next));
+#endif
     if (cv_bird_init(true, true, BIRD_FLASH_ADDR) != 0) {
         xprintf("cv_bird_init failed\n");
         return -1;
@@ -253,12 +347,17 @@ int bird_pdm_app(void)
 
     /* golden twice: the first run includes cold caches */
     golden_check(freq);
-    if (golden_check(freq) != 0)
+    const int golden_ok = golden_check(freq) == 0;
+    if (!golden_ok)
         xprintf("golden check FAILED - results below are not trustworthy\n");
 #if BIRD_PCM_TEST
     pcm_test_loop(); /* does not return; the PDM chain keeps running but is not read */
 #endif
 
+#if !BIRD_POWER_STAIRS
+    bird_sdlog_init(freq, rate, XFER_SAMPLES, WIN_SAMPLES, golden_ok);
+    bird_link_init();
+#endif
     xprintf("bird_pdm: recording 5 s windows\n");
     /* the DMA chain is already running (started by measure_pdm_rate, self-chained in the rx cb) */
 
@@ -268,7 +367,7 @@ int bird_pdm_app(void)
     uint32_t consumed = xfers_done;
     int filled = 0, win_no = 0;
     while (1) {
-        while (xfers_done == consumed) {} /* wait for transfer `consumed` to complete */
+        wait_xfer(consumed);
         int16_t *src = audio_buf[consumed % NUM_BUFF];
         SCB_InvalidateDCache_by_Addr((uint32_t *)src, sizeof(audio_buf[0]));
         memcpy(&window_buf[filled * XFER_SAMPLES], src, sizeof(audio_buf[0]));
@@ -285,12 +384,20 @@ int bird_pdm_app(void)
         consumed++;
         if (++filled == XFERS_PER_WIN) {
             filled = 0;
+            /* the window's last transfer has just been taken: this is the window's end */
+            const uint64_t unix_ms = bird_link_time_ms(freq);
             if (cv_bird_run(window_buf, &res) == 0) {
                 lag = xfers_done - consumed; /* transfers completed during inference */
                 char tag[16];
                 snprintf(tag, sizeof(tag), "[win %d]", win_no++);
                 print_result(tag, &res, freq);
                 xprintf("[lag %d] %u xfers\n", win_no - 1, (unsigned)lag);
+                if (unix_ms) {
+                    char ms[16];
+                    bird_link_fmt_ms(ms, unix_ms);
+                    xprintf("[time %d] %s\n", win_no - 1, ms);
+                }
+                bird_link_result(win_no - 1, unix_ms, &res);
 #if BIRD_DUMP_EMB
                 const int8_t *e;
                 float es;
@@ -303,6 +410,21 @@ int bird_pdm_app(void)
                     xprintf("\n");
                 }
 #endif
+#if BIRD_POWER_STAIRS
+                idle_wfi = (win_no / STAIR_WINS) & 1;
+                xprintf("[stairs] window %d on: %s, %s\n", win_no, idle_wfi ? "sleep" : "spin",
+                        win_no < 2 * STAIR_WINS ? "no card" : "logging");
+                if (win_no <= 2 * STAIR_WINS) {
+                    if (win_no == 2 * STAIR_WINS) { /* open the card, then start on fresh audio */
+                        bird_sdlog_init(freq, rate, XFER_SAMPLES, WIN_SAMPLES, golden_ok);
+                        consumed = xfers_done;
+                    }
+                    continue;
+                }
+#endif
+                /* the window's 25 transfers are consumed - 25 .. consumed - 1 */
+                bird_sdlog_window(win_no - 1, consumed - XFERS_PER_WIN, unix_ms, window_buf);
+                bird_link_card(bird_sdlog_session(), BIRD_SD_AUDIO);
             }
         }
     }

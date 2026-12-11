@@ -1,0 +1,89 @@
+Kinglet board kit
+Copyright 2026 Ryotaro Okamoto
+Licensed under the Apache License, Version 2.0 (the application code of both firmware images, the
+flashing wrapper flash_board.py, and the model).
+
+The model kinglet-xs_pub-jp-int8_vela.tflite is a Kinglet model: knowledge-distilled from Perch 2.0
+(https://github.com/google-research/perch, Copyright Google LLC, Apache License 2.0). See NOTICE and
+MODEL_CARD.md of the Kinglet repository for the sources of the training audio, which is not
+redistributed.
+
+The prebuilt files in this kit contain third-party code. The list below was made from the link maps
+and debug information of the two images; where a component carries no licence statement of its own,
+that is said.
+
+-------------------------------------------------------------------------------------------------
+grove_kinglet_xs.img  (Seeed Grove Vision AI Module V2, Himax HX6538)
+-------------------------------------------------------------------------------------------------
+Built from the Himax SDK Seeed_Grove_Vision_AI_Module_V2
+(https://github.com/HimaxWiseEyePlus/Seeed_Grove_Vision_AI_Module_V2, commit d3265e20d), which is
+distributed under the MIT License, Copyright (c) 2023 Himax Technologies, Inc. (LICENSE.himax-sdk in
+this kit).
+
+- Himax SDK code (board, device and interface sources; the prebuilt driver libraries libdriver.a and
+  lib_spi_eeprom.a, which include drivers for Synopsys DesignWare peripherals; and the two signed
+  boot loaders that the SDK's image tool places in the image). The prebuilt libraries and boot loaders
+  carry no licence statement of their own; they are taken to be covered by the SDK's MIT License.
+- TensorFlow Lite Micro. Copyright The TensorFlow Authors. Apache License 2.0.
+- Arm Ethos-U core driver. Copyright (c) 2019-2022 Arm Limited. Apache License 2.0.
+- FlatBuffers. Copyright 2014 Google Inc. Apache License 2.0.
+- gemmlowp. Copyright 2015 The Gemmlowp Authors. Apache License 2.0.
+- ruy. Copyright 2020 Google LLC. Apache License 2.0.
+- CMSIS-NN, CMSIS-DSP, CMSIS-Core, CMSIS-Driver. Copyright Arm Limited or its affiliates.
+  Apache License 2.0.
+- FatFs R0.15. Copyright (C) 2022, ChaN, all right reserved.
+    FatFs module is an open source software. Redistribution and use of FatFs in source and binary
+    forms, with or without modification, are permitted provided that the following condition is met:
+    1. Redistributions of source code must retain the above copyright notice, this condition and the
+       following disclaimer.
+    This software is provided by the copyright holder and contributors "AS IS" and any warranties
+    related to this software are DISCLAIMED. The copyright owner or contributors be NOT LIABLE for
+    any damages caused by use of this software.
+  The SD-card port (mmc_we2_spi.c, "(C)ChaN, 2019", adapted by Himax and changed here) has no licence
+  line of its own.
+- xprintf. Copyright (C) 2011, ChaN, all right reserved. Free software; no restriction on use.
+- newlib (C and maths library of the Arm GNU Toolchain 13.2.Rel1). BSD-style licences of its
+  contributors, among them Red Hat, Inc., The Regents of the University of California and Arm Ltd;
+  the full list is in the toolchain's license.txt.
+- libgcc (GCC runtime). GPL version 3 with the GCC Runtime Library Exception 3.1, which permits
+  distribution of the compiled image under other terms.
+
+-------------------------------------------------------------------------------------------------
+xiao_kinglet.uf2, xiao_kinglet_dfu.zip  (Seeed XIAO nRF52840)
+-------------------------------------------------------------------------------------------------
+The same image in two forms. It holds no boot loader and no Nordic SoftDevice.
+
+- Zephyr RTOS 4.4.2 (kernel, drivers, Bluetooth host and Zephyr's own Bluetooth controller).
+  Copyright The Zephyr Project Contributors, Nordic Semiconductor ASA, Intel Corporation, Wind River
+  Systems, Inc., Linaro Limited, Arm Limited and others. Apache License 2.0.
+- nrfx 4.2.0. Copyright (c) Nordic Semiconductor ASA. All rights reserved. BSD 3-Clause License:
+    Redistribution and use in source and binary forms, with or without modification, are permitted
+    provided that the following conditions are met:
+    1. Redistributions of source code must retain the above copyright notice, this list of
+       conditions and the following disclaimer.
+    2. Redistributions in binary form must reproduce the above copyright notice, this list of
+       conditions and the following disclaimer in the documentation and/or other materials provided
+       with the distribution.
+    3. Neither the name of the copyright holder nor the names of its contributors may be used to
+       endorse or promote products derived from this software without specific prior written
+       permission.
+    THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR
+    IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND
+    FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR
+    CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+    DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+    DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER
+    IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT
+    OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+- One C library routine (strtoll). Copyright (c) 1990 The Regents of the University of California.
+  All rights reserved. BSD 3-Clause License (terms as above).
+- CMSIS 6 Core and the nRF52 system file. Copyright Arm Limited. Apache License 2.0.
+- libgcc (GCC runtime). GPL version 3 with the GCC Runtime Library Exception 3.1.
+
+-------------------------------------------------------------------------------------------------
+xmodem_send.py
+-------------------------------------------------------------------------------------------------
+From the Himax SDK, unchanged. MIT License, Copyright (c) 2023 Himax Technologies, Inc. (in the file).
+It uses the Python packages xmodem and pyserial, which are installed separately.
+
+The Apache License 2.0 is in LICENSE.apache-2.0.

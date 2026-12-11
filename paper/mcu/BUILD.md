@@ -14,7 +14,10 @@ documentation or were not recorded in a log.
 |---|---|
 | `export_int8.py` | compact output layer, deploy graph, calibration / parity windows, int8 TFLite conversion |
 | `gen_mel_assets.py` | firmware constants `firmware/bird_pdm/mel_assets.{h,c}` (mel filterbank, normalisation, input quantisation, class codes, golden reference) |
-| `firmware/bird_pdm/` | the scenario app (11 files) |
+| `firmware/bird_pdm/` | the scenario app (16 files; the microSD log is section 9, the link to a XIAO section 10) |
+| `xiao/` | firmware for a XIAO nRF52840 in the board's socket: clock and Bluetooth (section 10) |
+| `app/` | web page that sets the clock and lists the results over Bluetooth (section 10; what it must do: `app/SPEC.md`); served at https://0kam.github.io/kinglet/board/ from the `gh-pages` branch, folder `board/`, which holds copies of `index.html`, `app.mjs`, `parse.mjs` and `names.json`) |
+| `kit/` | the ready-made kit: `README.md` (a guide for someone who only wants to flash and try), `flash_board.py`, `make_bundle.py` (assembles the kit folder and zip from the built images), `NOTICE` |
 | `firmware/sdk.patch` | the two changes to the SDK itself (`app/main.c`, `makefile`) |
 | `board_pcm_test.py` | board vs host on 512 WABAD windows sent over the UART (mcuboard_v1) |
 | `mcurate.py` | host emulation of the board's 31,250 Hz capture (mcurate_v1b) |
@@ -81,12 +84,15 @@ commit `d3265e20d75fe20faccbf185d24454ad08b2fda8`.
 ```bash
 git clone https://github.com/HimaxWiseEyePlus/Seeed_Grove_Vision_AI_Module_V2 sdk
 cd sdk && git checkout d3265e20d75fe20faccbf185d24454ad08b2fda8
-git apply <paper>/mcu/firmware/sdk.patch                 # BIRD_PDM main() + APP_TYPE = bird_pdm
+git apply <paper>/mcu/firmware/sdk.patch                 # BIRD_PDM main(), APP_TYPE = bird_pdm, bounded SPI wait
 cp -r <paper>/mcu/firmware/bird_pdm EPII_CM55M_APP_S/app/scenario_app/bird_pdm
 mkdir -p model_zoo/bird_pdm && cp DISTILL_ROOT/xs_pub_deploy/kinglet-xs_pub-jp-int8_vela.tflite model_zoo/bird_pdm/
 
-cd EPII_CM55M_APP_S && make clean && make                # production image
+cd EPII_CM55M_APP_S && make clean && make                # production image (logs to a microSD card if present)
 #                      make clean && make BIRD_PCM_TEST=1  # test image for board_pcm_test.py (section 6)
+#                      make clean && make BIRD_SD_AUDIO=1  # also stores the raw audio on the card (section 9)
+#                      make clean && make BIRD_IDLE_WFI=1  # sleeps between audio transfers (experimental; not the measured image)
+#                      make clean && make BIRD_POWER_STAIRS=1  # measurement image for the power breakdown, not for use
 
 cd ../we2_image_gen_local                                 # secure-boot image (signing)
 cp ../EPII_CM55M_APP_S/obj_epii_evb_icv30_bdv10/gnu_epii_evb_WLCSP65/EPII_CM55M_gnu_epii_evb_WLCSP65_s.elf input_case1_secboot/
@@ -97,6 +103,7 @@ python xmodem/xmodem_send.py --port=<board serial port> --baudrate=921600 --prot
     --file=we2_image_gen_local/output_case1_sec_wlcsp/output.img \
     --model="model_zoo/bird_pdm/kinglet-xs_pub-jp-int8_vela.tflite 0xB7B000 0x00000"
 # press the board's reset button when asked; after "Firmware upgrade completed" press reset again
+# (on the Linux host used here, opening the serial port reset the board, so no button press was needed)
 ```
 
 - **[log]** The flashing log shows the image `we2_image_gen_local/output_case1_sec_wlcsp/output.img` and the model
@@ -106,6 +113,8 @@ python xmodem/xmodem_send.py --port=<board serial port> --baudrate=921600 --prot
   command lines (they follow the SDK README; the build itself was not logged).
 - The SDK patch was produced from the local SDK clone, restricted to `app/main.c` and `makefile` and ignoring
   line-ending changes; it applies with `git apply` (or `patch -p1 --binary`) to the SDK commit above (checked).
+  A third change, added with the microSD log (section 9), bounds the SPI wait in the card driver
+  `middleware/fatfs/port/mmc_spi/mmc_we2_spi.c`; the combined patch applies to the SDK commit (checked).
   Other files that differed in the local clone (prebuilt libraries, secure-boot files) were not inspected
   **[not verified]** whether they matter for the build.
 - Boot log of the production image (`fw_xs_pub_uart.log`) **[log]**: PDM rate measured 31,250 Hz (FREQ_16K + OSR 6;
@@ -132,8 +141,10 @@ the result is not the network input and is not used in the paper.
 
 ## 7. Power measurement
 
-Wiring: Nordic Power Profiler Kit II (PPK2) in source-meter mode powers the board through the Grove connector
-(PPK2 VOUT -> pin 3 GROVE_5V_IN, GND -> pin 4); the board's USB-C is unplugged. The production image runs
+Wiring: Nordic Power Profiler Kit II (PPK2) in source-meter mode powers the board at the 5 V pin of
+its header, the XIAO socket (PPK2 VOUT -> 5 V pin, GND -> GND pin); the board's USB-C is unplugged. The Grove
+connector's 5 V pin is a separate input with its own step-down converter; the same image reads about 7% lower
+there, so numbers from the two feed points are not compared with each other. The production image runs
 without a host.
 
 ```bash
@@ -156,10 +167,13 @@ are not used), so there was no vendor header to keep. Each file now states its o
 | `bird_pdm.ld`, `bird_pdm.sct`, `drv_user_defined.mk` | copied unchanged from the SDK's `kws_pdm_record` app (MIT, Himax) |
 | `bird_pdm.mk` | adapted from `kws_pdm_record.mk` (MIT, Himax) |
 | `bird_pdm.c` | new; PDM / DMA set-up follows `kws_pdm_record.c` (MIT, Himax) |
+| `bird_sdlog.c` | new; FatFs-over-SPI set-up (pins, chip-select callbacks) follows the SDK's `pdm_record` app (MIT, Himax) |
+| `bird_sdlog.h` | new |
+| `ffconf.h` | FatFs configuration, copied unchanged from the SDK's `pdm_record` app (FatFs R0.15 by ChaN, FatFs licence in the SDK's `middleware/fatfs/LICENSE.txt`) |
 | `cvapp_bird.cpp` | new; Ethos-U55 initialisation follows the SDK's scenario apps (MIT, Himax) |
 | `bird_pdm.h`, `cvapp_bird.h`, `common_config.h` | new |
 | `mel_assets.h`, `mel_assets.c` | generated by `gen_mel_assets.py` |
-| `sdk.patch` | changes to two SDK files (MIT, Himax) |
+| `sdk.patch` | changes to three SDK files: `app/main.c`, `makefile` (MIT, Himax) and `middleware/fatfs/port/mmc_spi/mmc_we2_spi.c` (Himax's port of the FatFs disk I/O skeleton, "(C)ChaN, 2019" and no licence text in the file; FatFs licence in the SDK's `middleware/fatfs/LICENSE.txt`, MIT for the SDK) |
 
 MIT licence text of the SDK, which applies to the SDK-derived parts:
 
@@ -185,4 +199,208 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+```
+
+## 9. microSD log
+
+The production image writes every window to a microSD card in the board's slot (`bird_sdlog.c`; the record
+layout is defined once, in `bird_sdlog.h`). Nothing is selected: each window gets one record, whatever the
+network found. `kinglet/boardlog.py` reads the card back on a computer.
+
+**Card.** FAT16, FAT32 or exFAT (`FF_FS_EXFAT 1` in `ffconf.h`), so a card over 32 GB works as sold. Optional: a text file `START.TXT` at the card root whose first line is the wall-clock time
+at which capture starts (ISO 8601, e.g. `2026-12-05T06:00:00+09:00`); the board copies that line, unparsed, into
+the headers of that session and then renames the file `START.OLD` (replacing an older one), so a session started
+by a later, perhaps unintended, reboot has an empty start time instead of a stale one. The offsets of the records
+count from the start of capture, which follows boot, flash set-up and PDM set-up; the gap between power-on and
+capture start was not measured **[not verified]**; in the boot log of section 5 capture starts about 0.2 s after
+the bootloader's first UART line (from the `[rate]` line: 1.445 s - 1.024 s of measurement - one 0.205-s
+transfer) **[log]**. The board
+has no battery-backed clock: file dates on the card are all 2022-01-01 (`FF_FS_NORTC`), and times come from the
+host (or `START.TXT`) plus the window's position in the capture, or from the clock of a XIAO in the board's
+socket (section 10), which the board reads once per window and stores with the record.
+
+**Files.** One directory per boot, `KL0000`, `KL0001`, ... (the first unused number = the session id). In it,
+chunks of 720 windows (61.4 min) each:
+
+| File | Content |
+|---|---|
+| `Fcccc.BIN` | 128-byte header, then one 1,304-byte record per window (every window; about 0.9 MB per hour) |
+| `Dcccc.CSV` | `window,first_xfer,class,code,prob,unix_ms`: one row per class with p >= 0.1 (the window-detection threshold of section 2; the "other" class is not listed); `unix_ms` as in the record, `0` without a time |
+| `Acccc.WAV` | only in the `BIRD_SD_AUDIO=1` build: 16-bit mono audio of the same windows in the same order, at the rate measured at boot (31,250 Hz on the board of section 5) |
+
+Header (little-endian, 128 bytes):
+
+| Offset | Field | Type | Content |
+|---|---|---|---|
+| 0 | magic | char[4] | `KLGH` |
+| 4 | version | uint16 | 2 (version 1, read by `kinglet/boardlog.py` as well, had 1,296-byte records without `unix_ms`) |
+| 6 | header_bytes, record_bytes, feature_len | 3 x uint16 | 128, 1304, 1280 |
+| 12 | session, chunk | 2 x uint32 | directory and file numbers |
+| 20 | feature_scale | float32 | float feature = (q - zero_point) x scale |
+| 24 | feature_zero_point | int32 | |
+| 28 | rate_hz | uint32 | PDM rate measured at boot |
+| 32 | window_samples, xfer_samples | 2 x uint32 | 160,000; 6,400 (samples per DMA transfer) |
+| 40 | golden_pass | uint32 | 1 if the boot-time golden check passed |
+| 44 | model | char[40] | `kinglet-xs_pub-jp-int8` (`BIRD_MODEL_ID` in `common_config.h`) |
+| 84 | start_time | char[44] | first line of `START.TXT`, or empty |
+
+Record (1,304 bytes):
+
+| Offset | Field | Type | Content |
+|---|---|---|---|
+| 0 | magic | char[4] | `KLGR` |
+| 4 | window | uint32 | window number, as `[win N]` on the UART |
+| 8 | unix_ms | uint64 | wall-clock time (Unix, ms) read from the XIAO when the main loop took the window's last transfer from the ring, i.e. at the window's end (later by the time the main loop was behind, see Timing); 0 if no XIAO answered or its clock was not set |
+| 16 | first_xfer | uint32 | DMA transfer index of the window's first sample; the window starts first_xfer x xfer_samples / rate_hz s after the capture start. A gap larger than 25 means audio not stored: after an overrun, an arbitrary stretch (the partly filled window and the transfers skipped by the resync, not a whole number of windows); after a failed inference (`cv_bird_run`), exactly that window |
+| 20 | feature | int8[1280] | the trunk feature (`kinglet.embedding_from_feature` turns it into the Perch-space embedding) |
+| 1300 | crc32 | uint32 | CRC-32 (as `zlib.crc32`) of bytes 0-1299 |
+
+Reading a card:
+
+```python
+from kinglet import boardlog, embedding_from_feature
+log = boardlog.read("/media/card/KL0000", start="2026-12-05T06:00:00+09:00")  # start optional
+emb = embedding_from_feature("kinglet-xs-v0.4.0.power.onnx", log["feature"], log["scale"], log["zero_point"])
+# log["window"], log["offset_s"], log["time"] (UTC), log["skipped"] (truncated / bad records, short files)
+# without `start`, log["time"] comes from the stored clock readings (log["unix_ms"]) if there are any
+rate, audio = boardlog.read_wav("/media/card/KL0000/A0000.WAV")  # audio build only
+```
+
+**Robustness.** Every file is synced after every window, so a power cut loses at most the window being written;
+the reader drops a truncated last record and any record failing its magic or CRC, and skips (and counts) a .BIN
+file shorter than its header, which the board leaves when the card fails or the power goes while a chunk is being
+opened. A new chunk starts every 720 windows (UART line `[sd] new chunk KLnnnn/Fcccc.BIN`), and files are opened
+with "create new", so nothing is overwritten. Without a card, with an unreadable card, or at the first failed card
+operation (including a full card), the board prints an `[sd] ...` line, stops logging until the next reset without
+touching the card again (the files stay as last synced), and goes on classifying with the UART output of section
+5, unchanged. Without a card the SDK's driver adds its own lines before that (`Put the card SPI/Idle state fail`,
+and the R1 decoding of `SD_printR1`, e.g. `Error: MSB = 1`) **[not verified]** which ones appear. A failure while
+a chunk is being closed also prints `[sd] close ... failed`. While logging, each window adds one UART line
+`[sd N] <ms>`, the time the card took for that window.
+
+**Timing.** The card is written from the main loop after the inference. The PDM capture is not blocked: its DMA
+re-arms itself in the interrupt handler, and the SDK's SPI driver moves the card's bytes by interrupt, not by
+DMA (the CMSIS `Send` reaches `dw_spi_write_int` in the linked image), so the two do not share a DMA channel.
+The ring of 10 transfers (2.05 s) is the budget: after the 0.47-s log-mel + inference the main loop is
+2 transfers behind **[log]**, so a card write of more than about 1.4 s makes the next window an overrun, which
+the existing check drops and reports (`[overrun]`); stored windows are never torn. The audio build doubles the
+ring to 20 transfers (4.1 s) for its 320-KB write per window; its WAV sizes are written only when a chunk closes
+(rewriting the header every window would seek back through the whole file), so after a power cut the WAV header
+says 0 bytes and `boardlog.read_wav` takes the length from the file size.
+
+Waits for the card are bounded: the SDK driver gives up after 500 ms for the card to become ready, 200 ms for a
+read token and about 1 s for initialisation, and `sdk.patch` bounds its wait for the SPI controller to 0.1 s
+(unbounded in the SDK; after an SPI receive error it waited for ever and stopped the whole firmware). After that
+timeout the driver reads every byte as 0xFF, so card commands fail at once and logging stops. A failing card can
+therefore stall the main loop once, for the one failing operation: up to about 2.5 s for a multi-sector write
+(ready waits of 0.5 s for two command selects, the write command, the first block and the stop token), which
+drops one or two windows through the overrun check; then logging is off (worked out from the driver's
+timeouts, not measured). Not covered by these bounds: the
+`assert` in the driver's chip-select macros (it cannot fail with the callbacks of `bird_sdlog.c`) and the SPI
+controller's interrupt handler in the prebuilt driver library. **[not verified]** all of this on the board, the
+actual write time per window on a real card (the `[sd N]` line will show it), the boot delay without a card,
+and the extra current drawn by the card (section 7 was measured without a card).
+
+**Sizes** (`-print-memory-usage` of the link; the same SDK copy and toolchain for all three):
+
+| Image | ROM (of 256 KB) | Data (of 256 KB) | SRAM static (of 1,924 KB) | SRAM left after heap (28 KB) and stack (68 KB) | Signed image |
+|---|---|---|---|---|---|
+| without logging (section 5) | 136,584 B | 193,012 B | 1,617,768 B | 254,104 B | 503,808 B |
+| with logging | 155,140 B | 195,708 B | 1,621,620 B | 250,252 B | 528,384 B |
+| with logging, `BIRD_SD_AUDIO=1` | 155,940 B | 195,836 B | 1,750,216 B | 121,656 B | 528,384 B |
+
+The tensor arena is unchanged (1,146,880 bytes, of which 657,876 used **[log]**, section 5). The rebuilt image
+without logging has the same section sizes as the image of section 5. The `BIRD_PCM_TEST=1` image does not
+contain the logging code (the linker drops it, since the PCM test loop never returns).
+
+**Microphone comparison (`BIRD_SD_AUDIO=1`).** For a one-off comparison of the board's microphone with a
+reference recorder. `Acccc.WAV` holds the windows in the order of the records in `Fcccc.BIN`; a window dropped
+by an overrun is missing from both, and its gap shows in `first_xfer`. About 225 MB per hour of audio. Read it with
+`boardlog.read_wav` (correct length even after a power cut).
+
+**[not verified]** everything in this section on the board: the image was built and signed, but not flashed.
+Not addressed: card wear from syncing the directory entries every 5.12 s (each window with CSV rows rewrites
+the entries of both files, up to about 34,000 writes a day to the same logical sector, about 51,000 in the audio
+build; the card's own wear levelling is relied on), and FAT repair after a power cut during a sync
+(the file system is not journaled; a computer's disk check repairs a lost cluster).
+
+## 10. Clock and Bluetooth: a XIAO nRF52840 in the board's socket
+
+The Grove board has no clock and no radio. A Seeed XIAO nRF52840 plugged into the board's XIAO socket adds
+both: it keeps the wall-clock time, and it passes each window's result on over Bluetooth Low Energy to a web
+page. The two boards share their supply: the XIAO's 3V3 pin joins the board's 3.3 V rail, so one USB-C cable
+on the Grove board runs both (the feed through the XIAO's own port was not tried). Nothing here selects or changes what is stored: with or without a XIAO the board
+classifies every window and writes every window to the card.
+
+**Bench check (one XIAO nRF52840 Sense, one Grove board, powered through the Grove board's USB-C).** Without a
+XIAO the board starts and classifies as before, with no clock readings. With the XIAO in the socket the page
+connects from Chrome on macOS, lists one entry per window, and after "Connect" the board prints a `[time N]`
+line for every window; over five windows those readings were 0.6-1.0 s behind the workstation's clock when the
+console line arrived, which is after the inference (about 0.47 s) and a console read of up to 0.5 s. The XIAO
+kept its clock across a reset of the Grove board. Not checked: the clock's drift, more than one visitor, hours
+of running, and power with the XIAO (all **[not verified]**).
+
+**Wiring** (from Seeed's published schematic and board layout; nothing to solder if the socket is fitted):
+
+| XIAO pad | Grove board | Use here |
+|---|---|---|
+| D6 (XIAO TX) | PB6 = UART1 RX | XIAO -> board |
+| D7 (XIAO RX) | PB7 = UART1 TX | board -> XIAO |
+| 3V3 | 3.3 V rail | the XIAO's regulator powers the board |
+| D8, D9, D10 | microSD clock, data out, data in | never driven by the XIAO (`xiao/boards/*.overlay`) |
+| D4, D5 | I2C | not used |
+| D3 | reset | not used |
+
+Do not feed 5 V into the board's pin header while a XIAO sits in the socket with its USB cable connected.
+
+**Protocol** (UART1, 115,200 baud 8N1, text lines; `firmware/bird_pdm/bird_link.{h,c}` and `xiao/src/main.c`):
+
+| Direction | Line | Meaning |
+|---|---|---|
+| board -> XIAO | `?` | sent when the board takes a window's last transfer; the XIAO answers at once |
+| XIAO -> board | `T<unix ms>` | the time; `T0` while the clock is not set. No answer within 10 ms counts as no time |
+| board -> XIAO | `W,<window>,<unix ms>,<code>:<p x 1000>,...` | the five highest classes of the window, after the inference |
+| board -> XIAO | `S,<session or -1>,<audio 0 or 1>` | after the card write of the window: the `KLnnnn` being written (-1: logging is off), and whether the image stores audio |
+
+The XIAO sends every `W` and `S` line on unchanged as Bluetooth notifications (Nordic UART Service UUIDs, device name
+`Kinglet`, pieces of at most 20 bytes), and a line `T<unix ms>` written to it over Bluetooth sets its clock. The
+clock is the time given plus the XIAO's uptime counter (32.768 kHz crystal); it is lost when the power goes, and
+its drift was not measured **[not verified]**. There is no pairing: anyone in radio range can connect, read the
+results and set the clock. With a clock reading the board also prints `[time N] <unix ms>` on its console UART.
+
+**XIAO firmware** (Zephyr 4.4.2; the toolchain of section 1 serves, `ZEPHYR_TOOLCHAIN_VARIANT=gnuarmemb`):
+
+```bash
+west build -b xiao_ble/nrf52840 paper/mcu/xiao      # the Sense variant: -b xiao_ble/nrf52840/sense
+# double-tap the XIAO's reset button, then copy build/zephyr/zephyr.uf2 onto the USB drive that appears
+```
+
+The image has no USB serial port (the USB stack would keep the fast clock running); flashing again always starts
+with the double tap.
+
+Where the drive cannot be mounted, the same bootloader takes the image over its serial port (the XIAO still in
+the double-tap state; `pip install adafruit-nrfutil`):
+
+```bash
+adafruit-nrfutil dfu genpkg --dev-type 0x0052 --application build/zephyr/zephyr.hex xiao.zip
+adafruit-nrfutil dfu serial --package xiao.zip -p /dev/ttyACM0 -b 115200 --singlebank
+```
+
+The `xiao_ble/nrf52840` image also runs on the Sense variant (the bench check used it that way).
+
+On the board side the link adds 804 bytes of ROM, 64 of data and 12 of SRAM to the logging image (same SDK copy
+and toolchain; the sizes table of section 9 predates it).
+
+**Web page** (`app/`, static files; Chrome or Edge, which have Web Bluetooth; Safari and Firefox do not):
+two views. "Set up" (the default) connects, sets the XIAO's clock from the phone or computer, and shows three
+lines: the clock, the last window with the board's time, and the card (the session being written and what is
+stored, or that the board is not logging). The board records from power-on with or without the page, so the
+page can be closed once the three lines are filled. "Live" lists each window's classes at or above 0.1 with
+their names (`names.json`, made by `make_names.py`); "Demo without a board" runs it on made-up lines.
+A browser only offers Web Bluetooth on `https://` or `localhost`:
+
+```bash
+python -m http.server -d paper/mcu/app 8000         # then open http://localhost:8000
+node paper/mcu/app/parse.test.mjs                   # check of the line parser
+python -m unittest tests.test_boardlog              # card reader, versions 1 and 2
 ```
