@@ -39,7 +39,7 @@ class MakeBundleTest(unittest.TestCase):
                                         env={**os.environ, "PATH": str(self.root)})
                 self.assertNotEqual(result.returncode, 0)
                 self.assertTrue((out / "keep").is_file(), "existing output was removed")
-                self.assertIn("requirements.txt" if earlier_bundle else str(out), result.stderr)
+                self.assertIn("requirements.txt" if earlier_bundle else out.name, result.stderr)  # Windows prints the long path
 
     def test_failed_rebuild_preserves_bundle_and_can_retry(self):
         out = self.root / "bundle"
