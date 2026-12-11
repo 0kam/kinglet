@@ -1,132 +1,151 @@
 # Kinglet
 
-**Find bird species and other sounds in field recordings, on an ordinary laptop.**
+Kinglet analyses field recordings on an ordinary laptop without a graphics card.
+It checks 5-second sections, called windows, for bird species, human voices and other sounds.
+Its table lists each detection with the recording name, start and end times, and score.
+You can also search for calls that sound like one you choose.
 
-Kinglet listens to your recordings in 5-second pieces.
-For each piece it scores bird species and sounds such as human voice or traffic.
-It also gives an embedding, a list of numbers that describes the sound, to search for similar sounds.
-It needs no graphics card: months of recordings take hours.
-The models learned from Perch 2.0, a large bird-sound model from Google.
+Read the guide in [English](https://0kam.github.io/kinglet/) or [日本語 (Japanese)](https://0kam.github.io/kinglet/ja/).
 
-Documentation: English and Japanese (日本語), in [`docs/`](https://github.com/0kam/kinglet/tree/main/docs) (to be published on Read the Docs).
+## Install Kinglet and try the demo
 
-## Try it
+You need Python 3.10 or newer. Kinglet uses [ffmpeg](https://ffmpeg.org) to read audio files.
+Open a terminal and run the command for your system.
+
+| System | Command to install ffmpeg |
+|---|---|
+| Windows | `winget install Gyan.FFmpeg` |
+| macOS with [Homebrew](https://brew.sh) | `brew install ffmpeg` |
+| Ubuntu or Debian | `sudo apt install ffmpeg` |
+
+Open a new terminal. Run these commands to install Kinglet and try it.
 
 ```bash
 pip install kinglet-bio
 kinglet demo
 ```
 
-You also need [ffmpeg](https://ffmpeg.org) to read audio
-(Windows: `winget install Gyan.FFmpeg`, macOS: `brew install ffmpeg`, Ubuntu: `sudo apt install ffmpeg`).
-
-`kinglet demo` downloads the model and three 20-second public recordings from Germany and Poland.
-It analyses them and checks the result against the expected one:
+Kinglet downloads a model the first time you use it (about 130–140 MB per model).
+The demo also downloads three public 20-second recordings from Germany and Poland.
+It prints a table and checks the detections. Look for this line.
 
 ```text
-file                               start_s end_s  scientific_name            score
-BIAL_20210420_071504_0-20s.flac        0.0   5.0  Phylloscopus collybita     0.624
-BIAL_20210420_071504_0-20s.flac        0.0   5.0  Turdus philomelos          0.230
-BIAL_20210420_071504_0-20s.flac        5.0  10.0  Turdus philomelos          0.900
-...
 OK: all 19 detections match the expected ones (scores within 0.01).
 ```
 
-Then analyse a folder of recordings. The demo prints the folder of its recordings; on that folder:
+## Analyse your recordings with a species list
+
+Give Kinglet a list of the species you might hear at your site.
+Without a list, it considers 14,795 species and other sounds from around the world.
+It can then report a similar-sounding bird from another continent.
+
+1. Put your recordings in a folder called `recordings`. You can keep subfolders for each recorder.
+2. Make a spreadsheet with a column called `scientific_name`. Enter one scientific name per row.
+3. Save the list as `my_species.csv` beside the `recordings` folder. In Excel, choose **CSV UTF-8**.
+4. Open a terminal in the folder containing both. Run this command.
 
 ```bash
-kinglet analyze DEMO_FOLDER
+kinglet analyze recordings/ --species my_species.csv
 ```
 
-The result is a table, `kinglet_detections.csv`, with one row per species and 5-second window:
+For Japan, Kinglet includes a list of 317 bird species.
+Use `kinglet analyze recordings/ --species JP`. Add `--names ja` for Japanese names in the `common_name` column.
 
-```text
-file,start_s,end_s,label,scientific_name,japanese_name,score,common_name
-BIAL_20210420_071504_0-20s.flac,0.0,5.0,Phylloscopus collybita,Phylloscopus collybita,,0.624,Common Chiffchaff
-BIAL_20210420_071504_0-20s.flac,0.0,5.0,Turdus philomelos,Turdus philomelos,,0.230,Song Thrush
-```
+### Read the output table
 
-Without `--species`, Kinglet reports every class it knows (14,795, worldwide),
-so birds from other continents can appear by mistake. Give a list of the species of your area:
+Look for `kinglet_detections.csv` in the folder where you ran the command.
+Each row describes one species or sound group in one 5-second window.
+In the Polish demo recording, Kinglet reports Common Chiffchaff in the first 5 seconds.
+Its score is 0.624.
 
-```bash
-kinglet analyze recordings/ --species JP               # the 317 bird species of Japan
-kinglet analyze recordings/ --species my_species.csv   # your own list: a scientific_name column is enough
-kinglet analyze recordings/ --species JP --names ja    # common names in Japanese (default: English)
-```
-
-From Python:
-
-```python
-import kinglet
-model = kinglet.load("s", species="JP")
-result = model.analyze("recording.wav")   # result.detections, result.embeddings, result.group_scores
-```
+| Column | What it tells you |
+|---|---|
+| `file` | The recording name and its location inside your recordings folder. |
+| `start_s` | Where the window starts, in seconds from the start of the recording. |
+| `end_s` | Where the window ends, in seconds from the start of the recording. |
+| `label` | The eBird code from your list, or the scientific name if your list has no code. For sound groups, the group name. |
+| `scientific_name` | The scientific name of the species. Empty for a sound group. |
+| `japanese_name` | The Japanese name from your species list, if you supplied one. |
+| `score` | The probability Kinglet gives the species or sound group, from 0 to 1. |
+| `common_name` | The name from your list or the chosen language (English by default). Empty for groups or species without a common name. |
 
 ## Check before you trust
 
-A score is the model's probability, not proof.
-Kinglet keeps species that score at least 0.1, the value used in its evaluations.
-Listen to a sample of detections for each species before you report results.
-Kinglet writes files that Raven and Audacity open next to the recording:
+A high score can still point to the wrong species.
+The chance of a correct detection depends on the species, site and recorder.
+By default, Kinglet reports up to 3 species per window with scores of at least 0.1.
+Kinglet also used 0.1 when testing for false detections.
+
+To check the detections in Raven or Audacity, run this command.
 
 ```bash
 kinglet analyze recordings/ --species my_species.csv --format kinglet,raven,audacity --out results/
 ```
 
-`--format birdnet` writes the columns of BirdNET-Analyzer's CSV.
-See [Checking detections and thresholds](https://github.com/0kam/kinglet/blob/main/docs/en/checking-detections.md).
+Open a recording in Raven, then open its matching selection table from `results/`.
+In Audacity, open the recording and choose **File > Import > Labels** to load its labels.
+For each species, listen to a random sample of detections before reporting results.
+If too many are wrong, filter `detections.csv` by a higher minimum score for that species.
+See [Checking detections and thresholds](https://0kam.github.io/kinglet/checking-detections/).
 
-## Choosing a model
+For a species table with BirdNET-Analyzer's columns, use `--format birdnet`.
+Choose a separate minimum score for Kinglet. See [Output columns](https://0kam.github.io/kinglet/output-columns/).
 
-| model | speed on a 2018 laptop* | WABAD cmAP** | BirdSet cmAP vs Perch 2.0*** |
+## Choose a model
+
+Kinglet's models learned to match Google's bird-sound model, [Perch 2.0](https://github.com/google-research/perch).
+WABAD and BirdSet are collections of field recordings used to test accuracy.
+Higher values mean better accuracy. Percentages compare each model with Perch 2.0 on the same recordings.
+
+| Model | Hours of audio per hour on a 2018 laptop | WABAD accuracy (% of Perch 2.0) | BirdSet accuracy range (% of Perch 2.0) |
 |---|---|---|---|
-| `--model b` | 158x realtime | 0.283 (97%) | 90–103% |
-| `--model s` (default) | 307x realtime | 0.269 (93%) | 86–97% |
-| `--model xs` | 565x realtime | 0.259 (89%) | 82–96% |
-| *Perch 2.0 (teacher)* | 10.7x realtime | 0.291 | |
+| `--model b` | 158 | 0.283 (97%) | 90–103% |
+| `--model s` (default) | 307 | 0.269 (93%) | 86–97% |
+| `--model xs` | 565 | 0.259 (89%) | 82–96% |
+| Perch 2.0 | 10.7 | 0.291 | |
 
-Use `s` unless you have a reason not to. Use `xs` on slow computers, `b` when accuracy matters most.
-Models are downloaded on first use (about 130–140 MB each); `kinglet download s` fetches one ahead of time.
+Start with `s`. Choose `xs` for speed or `b` for accuracy.
 
-\* End to end (audio decoding, windowing and the model) on 4 CPU threads of a 2018 business laptop
-(Intel Core i7-8565U), 10-minute 32 kHz WAV. On the same laptop BirdNET V2.4 runs at 66x and BirdNET+ V3.0 at
-34x realtime. Over three laptops (this one, an Apple M4 Pro and an AMD Ryzen AI 7 PRO 350), Kinglet-B, -S and -XS
-ran 8–15x, 17–29x and 21–53x faster than Perch 2.0; per-machine values are in [MODEL_CARD.md](https://github.com/0kam/kinglet/blob/main/MODEL_CARD.md).
+### How these were measured
 
-\*\* Class-mean average precision on [WABAD](https://zenodo.org/records/17293588) (60,158 5-s windows,
-1,189 species, 72 sites on six continents), in parentheses relative to Perch 2.0.
-
-\*\*\* Range over the seven [BirdSet](https://huggingface.co/datasets/DBD-research-group/BirdSet) test sets
-(POW, HSN, NES, PER, SNE, SSW, UHH), from the per-set values in [MODEL_CARD.md](https://github.com/0kam/kinglet/blob/main/MODEL_CARD.md),
-rounded to the nearest percent. None of the benchmark recordings were used in training.
+Speed includes reading, splitting and analysing a 10-minute, 32 kHz WAV recording.
+The 2018 business laptop (Intel Core i7-8565U) used 4 processor threads working in parallel.
+BirdNET V2.4 ran at 66x playback speed on this laptop and BirdNET+ V3.0 at 34x.
+Tests also used an Apple M4 Pro and an AMD Ryzen AI 7 PRO 350.
+Across the three laptops, speeds relative to Perch 2.0 were 8–15x (`b`), 17–29x (`s`) and 21–53x (`xs`).
+See [speeds by laptop](https://github.com/0kam/kinglet/blob/main/MODEL_CARD.md).
+Accuracy measures how well a model ranks windows containing a species above other windows.
+Each species counts equally in the average (class-mean average precision).
+[WABAD](https://zenodo.org/records/17293588) covered 60,158 5-second windows, 1,189 species and 72 sites on six continents.
+The [BirdSet](https://huggingface.co/datasets/DBD-research-group/BirdSet) ranges cover seven test sets (POW, HSN, NES, PER, SNE, SSW, UHH).
+The table rounds the percentages to the nearest percent. See the [results for each set](https://github.com/0kam/kinglet/blob/main/MODEL_CARD.md).
+Kinglet used separate recordings for training.
 
 ## What else it does
 
-- **Sound groups.** Rows for `human_voice`, `vehicle`, `geophony` (rain, wind), `gunshot` and `domestic_animal`,
-  each with its own threshold.
-- **Embeddings.** `--embeddings emb/` saves 1,536 numbers per window, close to those of
-  [Perch 2.0](https://github.com/google-research/perch): search for sounds like an example, or train your own
-  classifier. See [Searching with embeddings](https://github.com/0kam/kinglet/blob/main/docs/en/embeddings.md).
-- **Perch-Hoplite.** `kinglet export-perch` writes the model in the file layout of Perch 2.0's ONNX version,
-  so Google's [Perch-Hoplite](https://github.com/google-research/perch-hoplite) can use it.
-  See [Use with Perch-Hoplite](https://github.com/0kam/kinglet/blob/main/docs/en/perch-hoplite.md).
-- **Large batches.** Unreadable files are skipped and listed. Long files are read in pieces.
-  Recorders that reuse file names in their own folders stay apart.
+- Check voices, vehicles, rain and wind, gunshots and domestic animals. Each sound group has its own minimum score. [Sound groups](https://0kam.github.io/kinglet/checking-detections/#sound-groups)
+- With `--embeddings emb/`, Kinglet saves 1,536 numbers per window, close to those from Perch 2.0. Use them to find similar calls or teach a model to recognise a new sound. [Search for similar sounds](https://0kam.github.io/kinglet/embeddings/)
+- Export Kinglet with `kinglet export-perch` for Google's Perch-Hoplite tools. They search and label large sound collections. [Use with Perch-Hoplite](https://0kam.github.io/kinglet/perch-hoplite/)
+- Kinglet reads long files in pieces and lists any files it cannot read. Files with matching names stay separate if you keep them in different folders. [Working with large folders](https://0kam.github.io/kinglet/first-analysis/#what-to-know-about-long-runs)
+- Use Kinglet from a Python program. [Python examples](https://0kam.github.io/kinglet/python-api/)
+- Try Kinglet XS on a desk with the board kit. Read its detections from a microSD card. [Reading a board's card](https://0kam.github.io/kinglet/board-log/)
 
 ## Limits
 
-- Kinglet approximates Perch 2.0. It is a little less accurate (see the table), and B is closest.
-- `human_voice` catches clear voices only: about half of the audible voices in WABAD.
-  It is not a privacy mask on its own. `geophony` and `vehicle` are provisional and miss quiet events.
-- Accuracy was measured on WABAD and BirdSet. For regions and taxa they do not cover,
-  it rests on Perch 2.0's own generality. Some classes had no training recordings at all;
-  their detections are untested ([MODEL_CARD.md](https://github.com/0kam/kinglet/blob/main/MODEL_CARD.md), reliability tiers).
-- A species that is missing from your list is never reported.
-- Kinglet analyses full 5-second windows only, so up to the last 5 seconds of each file are skipped.
+- Kinglet generally scores below Perch 2.0 in the accuracy tests. Of the Kinglet models, `b` comes closest overall.
+- Kinglet reports only species on the list you give it. Include every species you might hear.
+- Kinglet detects clear voices and misses about half the audible voices in WABAD. Use a separate voice detector when privacy matters.
+- The rain and wind group (`geophony`) and the `vehicle` group miss most quiet sounds. Treat these detections as provisional.
+- WABAD and BirdSet cover only some regions and species. Elsewhere, accuracy depends on what Perch 2.0 learned. The tests included few of the species that had no training recordings. See the [model card](https://github.com/0kam/kinglet/blob/main/MODEL_CARD.md).
+- Kinglet skips up to the last 5 seconds when a recording ends with an incomplete window. If the whole recording is shorter than 5 seconds, Kinglet adds silence to analyse it.
 
-[MODEL_CARD.md](https://github.com/0kam/kinglet/blob/main/MODEL_CARD.md) describes the models, their files, their evaluation and their known issues.
-[CHANGELOG.md](https://github.com/0kam/kinglet/blob/main/CHANGELOG.md) lists the changes between versions.
+## Documentation
+
+- For installation and a worked example, see [Your first analysis](https://0kam.github.io/kinglet/first-analysis/).
+- To build a list for your site, see [Your own species list](https://0kam.github.io/kinglet/species-lists/).
+- To download the default model before going into the field, run `kinglet download s`. For help with downloads or errors, see [Common problems](https://0kam.github.io/kinglet/troubleshooting/).
+- For model files, accuracy tests and known issues, see the [model card](https://github.com/0kam/kinglet/blob/main/MODEL_CARD.md).
+- For changes between versions, see the [changelog](https://github.com/0kam/kinglet/blob/main/CHANGELOG.md).
 
 ## Tests and demonstration data
 
