@@ -1,0 +1,107 @@
+<!-- Written with Codex (OpenAI) and Claude (Anthropic) under the author's direction; see paper/README.md. -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title data-i18n="title"></title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f6f5f1; --card: #fff; --ink: #1d2420; --dim: #556159;
+    --line: #d3d8d1; --hit: #1f6f4a; --hit-bg: #e3f1ea; --problem: #a03625;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #151917; --card: #1e2421; --ink: #e8ebe8; --dim: #a9b4ac;
+      --line: #465148; --hit: #8edbb1; --hit-bg: #233c2e; --problem: #ffa695;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    max-width: 720px; margin: 0 auto; padding: 16px;
+    background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, sans-serif;
+    overflow-wrap: anywhere;
+  }
+  header { border-bottom: 1px solid var(--line); margin-bottom: 20px; }
+  h1 { margin: 0; font-size: 1.5rem; }
+  .bar, nav, .heading, label { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .heading { justify-content: space-between; margin-bottom: 12px; }
+  label, p, dt, .none { color: var(--dim); }
+  p { margin: 12px 0; }
+  a { color: var(--hit); display: inline-flex; align-items: center; }
+  a, button, select { min-height: 44px; }
+  :focus-visible { outline: 3px solid var(--hit); outline-offset: 2px; }
+  nav a { color: var(--dim); padding: 8px 16px; border-bottom: 3px solid transparent; text-decoration: none; }
+  nav a[aria-current="page"] { color: var(--ink); border-color: var(--hit); font-weight: 700; }
+  button, select {
+    max-width: 100%; font: inherit; color: var(--ink); background: var(--card);
+    border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px;
+  }
+  button.main { background: var(--hit); border-color: var(--hit); color: var(--bg); font-weight: 600; }
+  button:disabled { background: var(--line); border-color: var(--line); color: var(--dim); }
+  dl, #windows li { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
+  dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px 16px; margin: 0; }
+  dd { margin: 0; font-variant-numeric: tabular-nums; }
+  dd.ok { color: var(--hit); font-weight: 600; }
+  dd.problem { color: var(--problem); font-weight: 600; }
+  #live .bar { margin-bottom: 12px; }
+  #windows { list-style: none; margin: 16px 0; padding: 0; }
+  #windows li { margin-bottom: 8px; }
+  .when { color: var(--dim); font-size: .875rem; font-variant-numeric: tabular-nums; }
+  .hit { display: flex; justify-content: space-between; gap: 12px; background: var(--hit-bg); border-radius: 6px; padding: 4px 8px; margin-top: 6px; }
+  .hit b { color: var(--hit); font-variant-numeric: tabular-nums; }
+  .hit small { color: var(--dim); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <div class="heading">
+    <h1 data-i18n="title"></h1>
+    <label for="page-lang"><span data-i18n="pageLanguage"></span>
+      <select id="page-lang">
+        <option value="en" data-i18n="english"></option>
+        <option value="ja" data-i18n="japanese"></option>
+      </select>
+    </label>
+  </div>
+  <nav>
+    <a href="#setup" id="tab-setup" aria-current="page" data-i18n="setupTab"></a>
+    <a href="#live" id="tab-live" data-i18n="liveTab"></a>
+  </nav>
+</header>
+<main>
+  <p id="demo-note" data-i18n="demoNote" hidden></p>
+  <section id="setup" aria-labelledby="tab-setup">
+    <div class="bar">
+      <button id="connect" class="main" aria-describedby="status" disabled></button>
+      <button id="disconnect" data-i18n="disconnect" hidden></button>
+    </div>
+    <p id="status" aria-live="polite"></p>
+    <dl>
+      <dt data-i18n="clock"></dt><dd id="s-clock"></dd>
+      <dt data-i18n="board"></dt><dd id="s-board"></dd>
+      <dt data-i18n="card"></dt><dd id="s-card"></dd>
+    </dl>
+    <p data-i18n="recordingNote"></p>
+  </section>
+
+  <section id="live" aria-labelledby="tab-live" hidden>
+    <p><span id="live-state"></span> <a href="#setup" id="setup-link" data-i18n="setupLink"></a></p>
+    <div class="bar">
+      <label for="lang"><span data-i18n="speciesLanguage"></span>
+        <select id="lang">
+          <option value="ja" data-i18n="japanese"></option>
+          <option value="en" data-i18n="english"></option>
+          <option value="sci" data-i18n="scientific"></option>
+        </select>
+      </label>
+      <button id="demo"></button>
+    </div>
+    <ol id="windows"></ol>
+  </section>
+</main>
+<script type="module" src="app.mjs"></script>
+</body>
+</html>
