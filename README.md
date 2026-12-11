@@ -198,7 +198,9 @@ the tool, not its accuracy, which the paper measures on all of WABAD and BirdSet
 The package (`kinglet/`), the tests, the documentation, the files in `demo/` and the test workflow were written
 with a large language model (Claude, Anthropic; October–December 2026) under the author's direction, as was the
 code in `paper/` (see `paper/README.md`). The Python files of the package, of the tests and of `paper/` and the test
-workflow each carry a note to that effect.
+workflow each carry a note to that effect. Before version 0.5.0 a second model (Codex, OpenAI; GPT-6.2 Astra, December 2026)
+reviewed the package and wrote, to briefs by Claude, the fixes that followed that review, the documentation
+workflow and the present wording of this README above this section.
 
 ## Citation and license
 
