@@ -328,8 +328,8 @@ build; the card's own wear levelling is relied on), and FAT repair after a power
 
 The Grove board has no clock and no radio. A Seeed XIAO nRF52840 plugged into the board's XIAO socket adds
 both: it keeps the wall-clock time, and it passes each window's result on over Bluetooth Low Energy to a web
-page. It also powers the board: the XIAO's 3V3 pin feeds the board's 3.3 V rail, so one USB-C cable (or a
-battery) on the XIAO runs both. Nothing here selects or changes what is stored: with or without a XIAO the board
+page. The two boards share their supply: the XIAO's 3V3 pin joins the board's 3.3 V rail, so one USB-C cable
+on the Grove board runs both (the feed through the XIAO's own port was not tried). Nothing here selects or changes what is stored: with or without a XIAO the board
 classifies every window and writes every window to the card.
 
 **Bench check (one XIAO nRF52840 Sense, one Grove board, powered through the Grove board's USB-C).** Without a

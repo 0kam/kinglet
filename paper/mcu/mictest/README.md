@@ -25,11 +25,11 @@ resampled to `rate_hz`. The board's stored features are used only for bug check 
    "sound enhancement", volume levelling and crossfade. Charge the speaker.
 
 ## On the day
-1. Quiet room; nobody talks or moves during the run. Speaker on a table, both recorders on the same table
+1. Quiet room; nobody talks or moves during the run. Speaker on a table, both devices on the same table
    1 m from it, side by side (about 10 cm apart), microphones at the same height, facing the speaker, nothing
    in between. Note the room, speaker model and distances.
 2. Speaker level: play the pink noise (1:07 to 2:07 of the playlist) and set the volume clearly loud but
-   comfortable (about 70 dB(A) at the recorders if a meter is at hand). Then stop, rewind and do not change
+   comfortable (about 70 dB(A) at the devices if a meter is at hand). Then stop, rewind and do not change
    the volume again.
    The board's microphone clips on loud sound (talking next to it reached full scale). So check the level
    once before the real run: power the board, play the first 2:20 (chirps, silence, noise, tone), unplug it
