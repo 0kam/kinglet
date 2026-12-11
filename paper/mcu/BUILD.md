@@ -141,8 +141,10 @@ the result is not the network input and is not used in the paper.
 
 ## 7. Power measurement
 
-Wiring: Nordic Power Profiler Kit II (PPK2) in source-meter mode powers the board through the Grove connector
-(PPK2 VOUT -> pin 3 GROVE_5V_IN, GND -> pin 4); the board's USB-C is unplugged. The production image runs
+Wiring: Nordic Power Profiler Kit II (PPK2) in source-meter mode powers the board at the 5 V pin of
+its header, the XIAO socket (PPK2 VOUT -> 5 V pin, GND -> GND pin); the board's USB-C is unplugged. The Grove
+connector's 5 V pin is a separate input with its own step-down converter; the same image reads about 7% lower
+there, so numbers from the two feed points are not compared with each other. The production image runs
 without a host.
 
 ```bash
