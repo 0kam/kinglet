@@ -70,7 +70,7 @@ SHA256 = {
 # Common names in other languages than English: a separate file under CC BY-SA 4.0 (built by
 # names/build_names.py from BirdNET+ Taxonomy), not part of the package; downloaded on first use.
 NAMES_FILE = "kinglet-names-v1.csv.gz"
-NAMES_URL = "https://github.com/0kam/kinglet/releases/download/names-v1"  # not hosted yet: owner to decide
+NAMES_URL = "https://github.com/0kam/kinglet/releases/download/names-v1"
 SHA256[NAMES_FILE] = "c5f0741b336a725da107ba9b79b801e7ec11436dec468f841551ec4f7374a6e2"
 
 __version__ = "0.5.0"
