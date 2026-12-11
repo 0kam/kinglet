@@ -75,6 +75,7 @@ embeddings, scores, groups = m.run(wins)                   # (n, 1536), (n, spec
 | `kinglet.pack.build_pack(headpack, species, out)` | 同じものを、ファイルに書き出します |
 | `kinglet.perch.export_perch(model, headpack, out)` | Perch と同じ構成の ONNX ファイル（[Perch-Hoplite で使う](perch-hoplite.md)） |
 | `kinglet.embedding_from_feature(model, feature)` | マイコンに保存した特徴から、埋め込みを作り直します |
+| `kinglet.boardlog.read(folder)`、`kinglet.boardlog.read_wav(path)` | ボードのキットの microSD カードを読みます（[ボードのカードを読む](board-log.md)） |
 
 `export_perch` と `embedding_from_feature` には onnx パッケージが必要です: `pip install "kinglet-bio[mcu]"`。
 

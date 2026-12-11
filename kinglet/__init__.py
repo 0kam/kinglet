@@ -73,7 +73,7 @@ NAMES_FILE = "kinglet-names-v1.csv.gz"
 NAMES_URL = "https://github.com/0kam/kinglet/releases/download/names-v1"  # not hosted yet: owner to decide
 SHA256[NAMES_FILE] = "c5f0741b336a725da107ba9b79b801e7ec11436dec468f841551ec4f7374a6e2"
 
-__version__ = "0.5.0.dev0"
+__version__ = "0.5.0"
 
 
 def cache_dir() -> Path:

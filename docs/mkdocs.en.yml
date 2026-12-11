@@ -13,6 +13,7 @@ nav:
   - Checking detections and thresholds: checking-detections.md
   - Searching with embeddings: embeddings.md
   - Use with Perch-Hoplite: perch-hoplite.md
+  - Reading a board's card: board-log.md
   - Output columns: output-columns.md
   - Python API: python-api.md
   - Common problems: troubleshooting.md

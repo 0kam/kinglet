@@ -13,6 +13,7 @@ nav:
   - 検出の確認としきい値: checking-detections.md
   - 埋め込みで探す: embeddings.md
   - Perch-Hoplite で使う: perch-hoplite.md
+  - ボードのカードを読む: board-log.md
   - 出力の列: output-columns.md
   - Python API: python-api.md
   - よくある問題: troubleshooting.md

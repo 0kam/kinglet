@@ -175,23 +175,21 @@ The files are saved after every window, so at most the last window is lost when 
 this: the last `.WAV` file of a folder was never closed, and its header says it is empty. Some audio players
 will refuse it. The reader below opens it correctly.
 
-<!-- TODO (author): `kinglet.boardlog` is not in a released kinglet-bio yet; this step holds from the release
-     that includes it. -->
-
-**In Python.** Install Kinglet and download the XS model (once):
+**In Python.** Install Kinglet, version 0.5.0 or later:
 
 ```bash
 python -m pip install "kinglet-bio[mcu]"
-curl -L -O https://github.com/0kam/kinglet/releases/download/v0.4.0/kinglet-xs-v0.4.0.power.onnx
 ```
 
 ```python
-from kinglet import boardlog, embedding_from_feature
+import kinglet
+from kinglet import boardlog
 
 log = boardlog.read("/media/card/KL0000")   # the folder on the card; on Windows for example "E:/KL0000"
 log["time"]      # time of each window, in UTC
 log["window"]    # window numbers; a gap means windows the board dropped
-emb = embedding_from_feature("kinglet-xs-v0.4.0.power.onnx", log["feature"], log["scale"], log["zero_point"])
+model = kinglet.fetch("kinglet-xs-v0.4.0.power.onnx")   # the XS model, downloaded on first use
+emb = kinglet.embedding_from_feature(model, log["feature"], log["scale"], log["zero_point"])
 rate, audio = boardlog.read_wav("/media/card/KL0000/A0000.WAV")
 ```
 

@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.5.0.dev0 (unreleased)
+## 0.5.0 (2026-12-11)
 
 The models are unchanged (release v0.4.0 files); the numbers they give are unchanged.
 
@@ -20,6 +20,10 @@ New:
 - `kinglet export-perch` / `kinglet.perch.export_perch`: the model in the input/output layout of the community
   Perch 2.0 ONNX, tested with Perch-Hoplite 1.0.2.
 - `kinglet --version`; documentation in English and Japanese (`docs/`); tests on Linux, Windows and macOS.
+- `kinglet.boardlog`: reads the microSD card written by Kinglet XS on a Grove Vision AI Module V2 (window
+  times, stored features, audio); with `embedding_from_feature` it gives the embeddings. The board's firmware,
+  the clock and Bluetooth link (a XIAO nRF52840) and a ready-made kit are in `paper/mcu`; the kit is the
+  "Board kit" pre-release. Docs: "Reading a board's card".
 - **Common names.** Every species row gets a common name: English by default, from a table that ships with
   the package (IOC World Bird List v15.2, CC BY 3.0; Wikidata, CC0; FSD50K class names; credits in `NOTICE`).
   `--names LANG` (`kinglet.load(..., names="ja")`) picks another language from a separate multilingual file

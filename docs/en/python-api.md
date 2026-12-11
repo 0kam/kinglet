@@ -75,6 +75,7 @@ embeddings, scores, groups = m.run(wins)                   # (n, 1536), (n, spec
 | `kinglet.pack.build_pack(headpack, species, out)` | the same, written to a file |
 | `kinglet.perch.export_perch(model, headpack, out)` | the Perch-layout ONNX file ([Perch-Hoplite](perch-hoplite.md)) |
 | `kinglet.embedding_from_feature(model, feature)` | rebuild embeddings from features stored on a microcontroller |
+| `kinglet.boardlog.read(folder)`, `kinglet.boardlog.read_wav(path)` | read the microSD card of the board kit ([Reading a board's card](board-log.md)) |
 
 `export_perch` and `embedding_from_feature` need the onnx package: `pip install "kinglet-bio[mcu]"`.
 
