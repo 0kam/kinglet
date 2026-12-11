@@ -357,8 +357,9 @@ Do not feed 5 V into the board's pin header while a XIAO sits in the socket with
 | board -> XIAO | `?` | sent when the board takes a window's last transfer; the XIAO answers at once |
 | XIAO -> board | `T<unix ms>` | the time; `T0` while the clock is not set. No answer within 10 ms counts as no time |
 | board -> XIAO | `W,<window>,<unix ms>,<code>:<p x 1000>,...` | the five highest classes of the window, after the inference |
+| board -> XIAO | `S,<session or -1>,<audio 0 or 1>` | after the card write of the window: the `KLnnnn` being written (-1: logging is off), and whether the image stores audio |
 
-The XIAO sends every `W` line on unchanged as Bluetooth notifications (Nordic UART Service UUIDs, device name
+The XIAO sends every `W` and `S` line on unchanged as Bluetooth notifications (Nordic UART Service UUIDs, device name
 `Kinglet`, pieces of at most 20 bytes), and a line `T<unix ms>` written to it over Bluetooth sets its clock. The
 clock is the time given plus the XIAO's uptime counter (32.768 kHz crystal); it is lost when the power goes, and
 its drift was not measured **[not verified]**. There is no pairing: anyone in radio range can connect, read the
@@ -388,8 +389,11 @@ On the board side the link adds 804 bytes of ROM, 64 of data and 12 of SRAM to t
 and toolchain; the sizes table of section 9 predates it).
 
 **Web page** (`app/`, static files; Chrome or Edge, which have Web Bluetooth; Safari and Firefox do not):
-"Connect" sets the XIAO's clock from the phone or computer and lists each window's classes at or above 0.1
-with their names (`names.json`, made by `make_names.py`). "Demo without a board" runs the page on made-up lines.
+two views. "Set up" (the default) connects, sets the XIAO's clock from the phone or computer, and shows three
+lines: the clock, the last window with the board's time, and the card (the session being written and what is
+stored, or that the board is not logging). The board records from power-on with or without the page, so the
+page can be closed once the three lines are filled. "Live" lists each window's classes at or above 0.1 with
+their names (`names.json`, made by `make_names.py`); "Demo without a board" runs it on made-up lines.
 A browser only offers Web Bluetooth on `https://` or `localhost`:
 
 ```bash

@@ -1,6 +1,7 @@
 // Written with Claude (Anthropic) under the author's direction; see paper/README.md.
 // The board's result lines, as the XIAO passes them on over Bluetooth in pieces of up to 20 bytes:
 //   W,<window>,<unix ms or 0>,<code>:<probability x 1000>,...   (the five highest classes)
+//   S,<session or -1>,<audio 0|1>   (card state after the window; -1: the board is not logging)
 
 /** Collects pieces of text and hands every complete line to `onLine`. */
 export function lineBuffer(onLine) {
@@ -23,4 +24,10 @@ export function parseLine(line) {
     top.push({ code: m[1], prob: Number(m[2]) / 1000 });
   }
   return { window: Number(f[1]), time: Number(f[2]) ? new Date(Number(f[2])) : null, top };
+}
+
+/** "S,..." line -> {session (number, or null while the board is not logging), audio}; null otherwise. */
+export function parseCard(line) {
+  const m = /^S,(-1|\d+),([01])$/.exec(line.trim());
+  return m && { session: m[1] === "-1" ? null : Number(m[1]), audio: m[2] === "1" };
 }

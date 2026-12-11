@@ -424,6 +424,7 @@ int bird_pdm_app(void)
 #endif
                 /* the window's 25 transfers are consumed - 25 .. consumed - 1 */
                 bird_sdlog_window(win_no - 1, consumed - XFERS_PER_WIN, unix_ms, window_buf);
+                bird_link_card(bird_sdlog_session(), BIRD_SD_AUDIO);
             }
         }
     }

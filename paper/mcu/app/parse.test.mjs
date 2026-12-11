@@ -1,6 +1,6 @@
 // Run: node parse.test.mjs
 import assert from "node:assert/strict";
-import { lineBuffer, parseLine } from "./parse.mjs";
+import { lineBuffer, parseCard, parseLine } from "./parse.mjs";
 
 const lines = [];
 const feed = lineBuffer((l) => lines.push(l));
@@ -12,4 +12,7 @@ assert.deepEqual(parseLine(lines[0]), {
 });
 assert.equal(parseLine(lines[1]).time, null);
 for (const bad of ["", "T123", "W,x,0", "W,1,0,narfly", "W,1,0,narfly:0.9"]) assert.equal(parseLine(bad), null);
+assert.deepEqual(parseCard("S,40,1"), { session: 40, audio: true });
+assert.deepEqual(parseCard("S,-1,0\r"), { session: null, audio: false });
+for (const bad of ["", "S,40", "S,x,1", "W,1,0,other:999"]) assert.equal(parseCard(bad), null);
 console.log("ok");

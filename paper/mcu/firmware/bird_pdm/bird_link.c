@@ -84,3 +84,12 @@ void bird_link_result(uint32_t window, uint64_t unix_ms, const bird_result_t *r)
     line[n++] = '\n';
     link_uart->uart_write(line, n);
 }
+
+void bird_link_card(int session, int audio)
+{
+    if (!link_uart)
+        return;
+    char line[24];
+    int n = snprintf(line, sizeof(line), "S,%d,%d\n", session, audio ? 1 : 0);
+    link_uart->uart_write(line, n);
+}

@@ -81,6 +81,8 @@ void bird_sdlog_init(uint32_t cpu_hz, uint32_t rate_hz, uint32_t xfer_samples,
 /* Append the window just classified (feature, detections, and with BIRD_SD_AUDIO its audio).
  * On the first card error logging stops for the rest of the session (printed on the UART). */
 void bird_sdlog_window(uint32_t window, uint32_t first_xfer, uint64_t unix_ms, const int16_t *audio);
+/* The session number nnnn of KLnnnn while logging is on, -1 while it is off. */
+int bird_sdlog_session(void);
 
 #ifdef __cplusplus
 }

@@ -290,6 +290,11 @@ void bird_sdlog_init(uint32_t cpu_hz, uint32_t rate_hz, uint32_t xfer_samples,
             BIRD_SD_AUDIO ? ", with raw audio" : "");
 }
 
+int bird_sdlog_session(void)
+{
+    return active ? (int)hdr.session : -1;
+}
+
 void bird_sdlog_window(uint32_t window, uint32_t first_xfer, uint64_t unix_ms, const int16_t *audio)
 {
     if (!active)
