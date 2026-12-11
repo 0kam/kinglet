@@ -10,6 +10,11 @@ each file carries a note to that effect. The tests, the demonstration data and t
 paper were also written with Claude under the author's direction (see "Tests and demonstration data" in the
 repository's README.md).
 
+The web page of the board kit (`mcu/app/`) is the exception: the author's assistant Claude wrote its
+specification (`mcu/app/SPEC.md`) and a first version, and the code was then written and reviewed with Codex
+(OpenAI, model GPT-6.2 Astra, December 2026), again under the author's direction. The kit's other files
+(`mcu/kit/`, `mcu/xiao/`) were written with Claude (Fable 5.2, December 2026).
+
 ## Contents
 
 | Folder | What it holds |

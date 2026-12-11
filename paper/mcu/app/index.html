@@ -1,73 +1,103 @@
+<!-- Written with Codex (OpenAI) and Claude (Anthropic) under the author's direction; see paper/README.md. -->
 <!doctype html>
-<!-- Written with Claude (Anthropic) under the author's direction; see paper/README.md. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Kinglet board</title>
+<title data-i18n="title"></title>
 <style>
-  :root { --bg: #f6f5f1; --card: #fff; --ink: #1d2420; --dim: #6b736e; --line: #dedcd4; --hit: #1f6f4a; --hit-bg: #e3f1ea; }
+  :root {
+    color-scheme: light dark;
+    --bg: #f6f5f1; --card: #fff; --ink: #1d2420; --dim: #556159;
+    --line: #d3d8d1; --hit: #1f6f4a; --hit-bg: #e3f1ea; --problem: #a03625;
+  }
   @media (prefers-color-scheme: dark) {
-    :root { --bg: #151917; --card: #1e2421; --ink: #e8ebe8; --dim: #98a19b; --line: #313a35; --hit: #7fd1a6; --hit-bg: #1f3a2d; }
+    :root {
+      --bg: #151917; --card: #1e2421; --ink: #e8ebe8; --dim: #a9b4ac;
+      --line: #465148; --hit: #8edbb1; --hit-bg: #233c2e; --problem: #ffa695;
+    }
   }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, sans-serif; }
-  main { max-width: 720px; margin: 0 auto; padding: 16px; }
-  h1 { font-size: 1.25rem; margin: 8px 0 4px; }
-  p { margin: 4px 0 12px; color: var(--dim); }
-  .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0; }
-  select { font: inherit; padding: 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--ink); }
-  label { color: var(--dim); }
-  button { font: inherit; padding: 10px 16px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--ink); }
+  body {
+    max-width: 720px; margin: 0 auto; padding: 16px;
+    background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, sans-serif;
+    overflow-wrap: anywhere;
+  }
+  header { border-bottom: 1px solid var(--line); margin-bottom: 20px; }
+  h1 { margin: 0; font-size: 1.5rem; }
+  .bar, nav, .heading, label { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .heading { justify-content: space-between; margin-bottom: 12px; }
+  label, p, dt, .none { color: var(--dim); }
+  p { margin: 12px 0; }
+  a { color: var(--hit); display: inline-flex; align-items: center; }
+  a, button, select { min-height: 44px; }
+  :focus-visible { outline: 3px solid var(--hit); outline-offset: 2px; }
+  nav a { color: var(--dim); padding: 8px 16px; border-bottom: 3px solid transparent; text-decoration: none; }
+  nav a[aria-current="page"] { color: var(--ink); border-color: var(--hit); font-weight: 700; }
+  button, select {
+    max-width: 100%; font: inherit; color: var(--ink); background: var(--card);
+    border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px;
+  }
   button.main { background: var(--hit); border-color: var(--hit); color: var(--bg); font-weight: 600; }
-  #status { color: var(--dim); }
-  nav a { padding: 6px 14px; border-radius: 999px; color: var(--dim); text-decoration: none; border: 1px solid var(--line); }
-  nav a.on { background: var(--card); color: var(--ink); font-weight: 600; }
-  dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 12px; margin: 0; }
-  dt { color: var(--dim); } dd { margin: 0; font-variant-numeric: tabular-nums; }
-  dd.ok { color: var(--hit); font-weight: 600; } dd.bad { color: #c0392b; font-weight: 600; }
-  [hidden] { display: none !important; }
-  ol { list-style: none; margin: 0; padding: 0; }
-  li { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; }
-  .when { color: var(--dim); font-size: .85rem; font-variant-numeric: tabular-nums; }
+  button:disabled { background: var(--line); border-color: var(--line); color: var(--dim); }
+  dl, #windows li { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
+  dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px 16px; margin: 0; }
+  dd { margin: 0; font-variant-numeric: tabular-nums; }
+  dd.ok { color: var(--hit); font-weight: 600; }
+  dd.problem { color: var(--problem); font-weight: 600; }
+  #live .bar { margin-bottom: 12px; }
+  #windows { list-style: none; margin: 16px 0; padding: 0; }
+  #windows li { margin-bottom: 8px; }
+  .when { color: var(--dim); font-size: .875rem; font-variant-numeric: tabular-nums; }
   .hit { display: flex; justify-content: space-between; gap: 12px; background: var(--hit-bg); border-radius: 6px; padding: 4px 8px; margin-top: 6px; }
   .hit b { color: var(--hit); font-variant-numeric: tabular-nums; }
-  .hit small, .none { color: var(--dim); }
+  .hit small { color: var(--dim); }
+  [hidden] { display: none !important; }
 </style>
 </head>
 <body>
-<main>
-  <h1>Kinglet board</h1>
-  <nav class="bar">
-    <a href="#setup" id="tab-setup">Set up</a>
-    <a href="#live" id="tab-live">Live</a>
+<header>
+  <div class="heading">
+    <h1 data-i18n="title"></h1>
+    <label for="page-lang"><span data-i18n="pageLanguage"></span>
+      <select id="page-lang">
+        <option value="en" data-i18n="english"></option>
+        <option value="ja" data-i18n="japanese"></option>
+      </select>
+    </label>
+  </div>
+  <nav>
+    <a href="#setup" id="tab-setup" aria-current="page" data-i18n="setupTab"></a>
+    <a href="#live" id="tab-live" data-i18n="liveTab"></a>
   </nav>
-
-  <section id="setup">
-    <p>Sets the clock of a Grove Vision AI V2 running Kinglet XS, through the XIAO nRF52840 plugged into it,
-       and shows that the board is writing to its card. The board records from power-on, with or without this
-       page: once the three lines below are filled, this page can be closed.</p>
+</header>
+<main>
+  <p id="demo-note" data-i18n="demoNote" hidden></p>
+  <section id="setup" aria-labelledby="tab-setup">
     <div class="bar">
-      <button id="connect" class="main">Connect and set the clock</button>
-      <button id="disconnect" hidden>Disconnect</button>
-      <span id="status"></span>
+      <button id="connect" class="main" aria-describedby="status" disabled></button>
+      <button id="disconnect" data-i18n="disconnect" hidden></button>
     </div>
+    <p id="status" aria-live="polite"></p>
     <dl>
-      <dt>Clock</dt><dd id="s-clock">not set from this page</dd>
-      <dt>Board</dt><dd id="s-board">no window received yet</dd>
-      <dt>Card</dt><dd id="s-card">unknown</dd>
+      <dt data-i18n="clock"></dt><dd id="s-clock"></dd>
+      <dt data-i18n="board"></dt><dd id="s-board"></dd>
+      <dt data-i18n="card"></dt><dd id="s-card"></dd>
     </dl>
+    <p data-i18n="recordingNote"></p>
   </section>
 
-  <section id="live" hidden>
-    <p>What the board hears, window by window (5.12 s each): the classes at 0.1 or above.</p>
+  <section id="live" aria-labelledby="tab-live" hidden>
+    <p><span id="live-state"></span> <a href="#setup" id="setup-link" data-i18n="setupLink"></a></p>
     <div class="bar">
-      <button id="demo">Demo without a board</button>
-      <label>Names <select id="lang">
-        <option value="ja">日本語</option>
-        <option value="en">English</option>
-        <option value="sci">Scientific</option>
-      </select></label>
+      <label for="lang"><span data-i18n="speciesLanguage"></span>
+        <select id="lang">
+          <option value="ja" data-i18n="japanese"></option>
+          <option value="en" data-i18n="english"></option>
+          <option value="sci" data-i18n="scientific"></option>
+        </select>
+      </label>
+      <button id="demo"></button>
     </div>
     <ol id="windows"></ol>
   </section>

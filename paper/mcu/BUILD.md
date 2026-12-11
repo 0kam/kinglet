@@ -16,7 +16,8 @@ documentation or were not recorded in a log.
 | `gen_mel_assets.py` | firmware constants `firmware/bird_pdm/mel_assets.{h,c}` (mel filterbank, normalisation, input quantisation, class codes, golden reference) |
 | `firmware/bird_pdm/` | the scenario app (16 files; the microSD log is section 9, the link to a XIAO section 10) |
 | `xiao/` | firmware for a XIAO nRF52840 in the board's socket: clock and Bluetooth (section 10) |
-| `app/` | web page that sets the clock and lists the results over Bluetooth (section 10) |
+| `app/` | web page that sets the clock and lists the results over Bluetooth (section 10; what it must do: `app/SPEC.md`) |
+| `kit/` | the ready-made kit: `README.md` (a guide for someone who only wants to flash and try), `flash_board.py`, `make_bundle.py` (assembles the kit folder and zip from the built images), `NOTICE` |
 | `firmware/sdk.patch` | the two changes to the SDK itself (`app/main.c`, `makefile`) |
 | `board_pcm_test.py` | board vs host on 512 WABAD windows sent over the UART (mcuboard_v1) |
 | `mcurate.py` | host emulation of the board's 31,250 Hz capture (mcurate_v1b) |
