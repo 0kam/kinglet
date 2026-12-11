@@ -33,7 +33,7 @@ if __name__ == "__main__":
         shutil.copy(a.sdk / "xmodem" / f, out / f)
     shutil.copy(a.sdk / "LICENSE", out / "LICENSE.himax-sdk")
     shutil.copy(HERE.parents[2] / "LICENSE", out / "LICENSE.apache-2.0")
-    for f in ("flash_board.py", "README.md", "NOTICE"):
+    for f in ("flash_board.py", "README.md", "assembled.jpg", "NOTICE"):
         shutil.copy(HERE / f, out / f)
 
     (out / "app").mkdir()

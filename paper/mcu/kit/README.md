@@ -24,7 +24,7 @@ place where you use it.
 
 | File | What it is |
 |---|---|
-| `README.md` | this guide |
+| `README.md`, `assembled.jpg` | this guide and its photograph |
 | `flash_board.py` | flashes the larger board (step 2) |
 | `grove_kinglet_xs.img`, `kinglet-xs_pub-jp-int8_vela.tflite` | firmware and model for the larger board |
 | `xiao_kinglet.uf2`, `xiao_kinglet_dfu.zip` | firmware for the smaller board, in two forms |
@@ -99,6 +99,8 @@ The other way is to copy `xiao_kinglet.uf2` onto the USB drive. It holds the sam
 tried by the author **[not verified]**.
 
 ## 3. Put it together
+
+![The XIAO seated in the Grove board's socket, with the card in its slot](assembled.jpg)
 
 1. Unplug both boards.
 2. Push the microSD card into the Grove board's slot. The slot is at the end opposite the USB-C port, on the
