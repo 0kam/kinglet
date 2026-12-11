@@ -101,13 +101,15 @@ tried by the author **[not verified]**.
 ## 3. Put it together
 
 1. Unplug both boards.
-2. Push the microSD card into the Grove board's slot.
-3. Seat the XIAO in the Grove board's socket.
+2. Push the microSD card into the Grove board's slot. The slot is at the end opposite the USB-C port, on the
+   same face as the socket. The card goes in with its label facing up.
+3. Seat the XIAO in the Grove board's socket, the two rows of pin holes along the board's long edges. The
+   XIAO's USB-C port points the same way as the Grove board's own USB-C port, and the XIAO's metal can faces
+   up. The XIAO then sits above the white Grove connector. All 14 pins must be in their holes.
 4. Power the pair with **one** USB-C cable, on the Grove board's port. A phone charger or a power bank will do.
    A computer is no longer needed.
 
-<!-- TODO (author): which way round the XIAO goes (where its USB-C port points), which way the card goes, where
-     the reset buttons are, and what the LEDs show after power-on. A photograph would settle all four. -->
+<!-- TODO (author): where the reset buttons are, and what the LEDs show after power-on. -->
 
 **Never connect both USB-C ports at the same time.** The two boards share their supply.
 
