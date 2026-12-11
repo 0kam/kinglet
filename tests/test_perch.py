@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 
 import kinglet
-from kinglet import MODEL_VERSION, Kinglet, cache_dir, pack
+from kinglet import MODEL_VERSION, Kinglet, cache_dir, cli, pack
 
 try:
     import onnx
@@ -90,6 +90,8 @@ class ExportToy(unittest.TestCase):
                 export_perch(d / "power.onnx", d / "hp.npz", d / "x.onnx")
 
 
+@unittest.skipUnless(all((ROOT / p).is_file() for p in cli.DEMO_FILES if p.startswith("demo/audio/")),
+                     "demo recordings absent")
 @unittest.skipUnless(onnx, "onnx not installed")
 @unittest.skipUnless(all(p.exists() for p in RELEASED.values()),
                      f"Kinglet-S files not in {cache_dir()}: run `kinglet download s` and `kinglet export-perch`")

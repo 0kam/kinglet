@@ -170,6 +170,42 @@ class BuildPackRegion(unittest.TestCase):
         self.assertEqual([str(c) for c in p["codes"]], ["aaa1", "other"])
         self.assertEqual(p["groups"], {})
 
+    def test_region_keeps_unresolved_code(self):
+        out = self.tmp / "region.npz"
+        with mock.patch("urllib.request.urlopen", fake_ebird(["aaa1", "gone1"], [])):
+            stdout = run_cli("build-pack", "--headpack", str(self.headpack), "--region", "CR",
+                             "--ebird-key", KEY, "--out", str(out))
+        self.assertIn("1 species not in the Perch vocabulary (dead rows, never detected): gone1", stdout)
+        p = pack.load_pack(out)
+        self.assertEqual(p["cols"][:2].tolist(), [0, len(p["W"]) - 1])
+        saved = pack.read_species_csv(out.with_suffix(".species.csv"))
+        self.assertEqual(pack.fold(self.headpack, saved)[1]["unmatched"], ["gone1"])
+
+    def test_omitted_optional_csv_cells_round_trip(self):
+        path, out = self.tmp / "species.csv", self.tmp / "pack.npz"
+        path.write_text("scientific_name,common_name,japanese_name\nAus bus\n", encoding="utf-8")
+        pack.build_pack(self.headpack, pack.read_species_csv(path), out)
+        p = pack.load_pack(out)
+        self.assertEqual((p["common_name"].tolist(), p["japanese_name"].tolist()), ([""], [""]))
+
+    def test_compact_full_vocabulary_has_dead_other(self):
+        fields, report = pack.fold(self.headpack, species=None, compact=True)
+        self.assertLess(report["prob_err_max"], 1e-6)
+        np.testing.assert_array_equal(fields["W"][-1], 0)
+        self.assertEqual(fields["b"][-1], pack.DEAD_BIAS)
+
+    def test_unmatched_species_excluded_at_zero_threshold(self):
+        species = [{"ebird_code": "gone1", "vocab_index": -1}, {"scientific_name": "Aus bus"}]
+        hp = self.hp()
+        hp["b"][0] = -1000  # a real species may also have a probability that rounds to zero
+        np.savez(self.headpack, **hp)
+        for compact in (False, True):
+            with self.subTest(compact=compact), mock.patch("onnxruntime.InferenceSession", FeatureSession), \
+                    mock.patch("kinglet.stream", return_value=[(np.array([0.]), np.zeros((1, 4), np.float32))]):
+                fields, _ = pack.fold(self.headpack, species, groups={}, compact=compact)
+                result = Kinglet(TOY, fields).analyze("rec.wav", top_k=2, min_score=0)
+                self.assertEqual([d["label"] for d in result.detections], ["Aus bus"])
+
     def test_region_builds_pack_and_species_csv(self):
         out = self.tmp / "my_region.npz"
         with mock.patch("urllib.request.urlopen", fake_ebird(["aaa1", "duck1", "ccc1"], [])), \

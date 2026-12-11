@@ -50,6 +50,8 @@ class ReadBackTest(unittest.TestCase):
             log = boardlog.read(s)
             keep = [0, 2, 3, 4, 5]
             np.testing.assert_array_equal(log["window"], [0, 2, 4, 5, 6])
+            np.testing.assert_array_equal(log["slot"], [0, 2, 0, 1, 2])
+            np.testing.assert_array_equal(log["chunk"], [0, 0, 1, 1, 1])
             np.testing.assert_array_equal(log["first_xfer"], [xfers[i] for i in keep])
             np.testing.assert_array_equal(log["feature"], feats[keep])
             self.assertEqual(log["feature"].dtype, np.int8)
@@ -77,6 +79,7 @@ class ReadBackTest(unittest.TestCase):
             self.assertEqual(log["skipped"], {"bad_records": 1, "truncated_bytes": 500, "short_files": 2})
             empty = boardlog.read(s / "F0004.BIN")
             self.assertEqual((empty["feature"].shape, empty["header"]), ((0, 1280), None))
+            self.assertEqual((empty["chunk"].shape, empty["slot"].shape), ((0,), (0,)))
 
     def test_chunk_order_is_numeric_and_case_insensitive(self):
         rng = np.random.default_rng(1)
@@ -85,7 +88,9 @@ class ReadBackTest(unittest.TestCase):
             for chunk, name in ((10000, "F10000.BIN"), (2, "f0002.bin"), (9999, "F9999.BIN")):
                 feature = rng.integers(-128, 128, 1280)
                 (s / name).write_bytes(header_bytes(chunk) + record_bytes(chunk, chunk, feature))
-            np.testing.assert_array_equal(boardlog.read(s)["window"], [2, 9999, 10000])
+            log = boardlog.read(s)
+            np.testing.assert_array_equal(log["window"], [2, 9999, 10000])
+            np.testing.assert_array_equal(log["chunk"], [2, 9999, 10000])
 
     def test_start_time_forms(self):
         with tempfile.TemporaryDirectory() as d:

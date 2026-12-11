@@ -40,7 +40,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .pack import fold, load_pack, read_species_csv
+from .pack import DEAD_BIAS, fold, load_pack, read_species_csv
 
 SR = 32_000
 WIN = 5 * SR
@@ -368,13 +368,17 @@ class Kinglet:
         Kinglet evaluations), then each sound group whose score passes its own threshold (groups without one
         are not reported). Raises RuntimeError if ffmpeg cannot read the file."""
         starts, embs, rows, gscores = [], [], [], {g: [] for g in self.group_cols}
+        if self.cols is None:
+            matched = np.flatnonzero(self.b[:self.n_species] != DEAD_BIAS)
+        else:
+            matched = np.flatnonzero(self.cols[:self.n_species] != len(self.W) - 1)
         for st, wins in stream(path, hop_s):
             emb, scores, gs = self.run(wins)
             starts.append(st)
             embs.append(emb)
             for g in gscores:
                 gscores[g].append(gs[g])
-            top = np.argsort(-scores, axis=1)[:, :top_k]
+            top = matched[np.argsort(-scores[:, matched], axis=1)[:, :top_k]]
             for i, t in enumerate(st.tolist()):
                 for j in top[i]:
                     if scores[i, j] < min_score:

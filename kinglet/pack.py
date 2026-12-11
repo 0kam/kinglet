@@ -68,7 +68,7 @@ def read_species_csv(path: str | Path) -> list[dict]:
     mark Excel writes."""
     try:
         with Path(path).open(encoding="utf-8-sig", newline="") as f:
-            reader = csv.DictReader(f)
+            reader = csv.DictReader(f, restval="")
             fields, rows = reader.fieldnames or [], list(reader)
     except UnicodeDecodeError:
         raise ValueError(f"{path} is not UTF-8 text: save it as 'CSV UTF-8'") from None
@@ -91,7 +91,9 @@ def species_rows(species: list[dict], lab_idx: dict[str, int]) -> tuple[list[dic
         r = {k: v.strip() if isinstance(v, str) else v for k, v in r.items()}
         vi = r.get("vocab_index")
         if not r.get("scientific_name") and vi in (None, ""):
-            raise ValueError(f"a species row needs a scientific_name: {r}")
+            if not r.get("ebird_code"):
+                raise ValueError(f"a species row needs a scientific_name: {r}")
+            vi = -1  # the eBird taxonomy did not resolve this code
         r["scientific_name"] = r.get("scientific_name") or ""
         code = r["ebird_code"] = r.get("ebird_code") or r["scientific_name"]
         try:
@@ -201,21 +203,21 @@ def fold(headpack: str | Path, species: list[dict] | None = None,
         lg = h[i : i + CHUNK] @ W.T + b
         mx = lg.max(1, keepdims=True)
         e = np.exp(lg - mx)
-        z[i : i + CHUNK] = np.log(e[:, out_idx].sum(1)) + mx[:, 0]
+        if out_idx.size:
+            z[i : i + CHUNK] = np.log(e[:, out_idx].sum(1)) + mx[:, 0]
         p_in[i : i + CHUNK] = e[:, cols] / e.sum(1, keepdims=True)
     p_in[:, :n_sp][:, vidx < 0] = 0.0
-
-    ht = np.hstack([h[~is_ho], np.ones((int((~is_ho).sum()), 1))]).astype(np.float64)
-    A = ht.T @ ht + ridge_lambda * np.eye(ht.shape[1])
-    wb = np.linalg.solve(A, ht.T @ z[~is_ho].astype(np.float64))
-    w_o, b_o = wb[:-1].astype(np.float32), float(wb[-1])
 
     d = W.shape[1]
     Wp = np.zeros((len(cols) + 1, d), np.float32)
     bp = np.full(len(cols) + 1, DEAD_BIAS, np.float32)
     Wp[:-1], bp[:-1] = W[cols], b[cols]
     Wp[:n_sp][vidx < 0], bp[:n_sp][vidx < 0] = 0.0, DEAD_BIAS
-    Wp[-1], bp[-1] = w_o, b_o
+    if out_idx.size:  # otherwise "other" keeps zero weights and DEAD_BIAS
+        ht = np.hstack([h[~is_ho], np.ones((int((~is_ho).sum()), 1))]).astype(np.float64)
+        A = ht.T @ ht + ridge_lambda * np.eye(ht.shape[1])
+        wb = np.linalg.solve(A, ht.T @ z[~is_ho].astype(np.float64))
+        Wp[-1], bp[-1] = wb[:-1], wb[-1]
 
     # holdout report in probability space (where the operating threshold lives)
     hh, pe = h[is_ho], p_in[is_ho]

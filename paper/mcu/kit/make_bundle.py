@@ -20,25 +20,31 @@ if __name__ == "__main__":
         ap.add_argument(f"--{name}", type=Path, required=True)
     a = ap.parse_args()
     out = a.out
-    shutil.rmtree(out, ignore_errors=True)
-    out.mkdir(parents=True)
+    copies = [(a.board_image, "grove_kinglet_xs.img"), (a.model, a.model.name),
+              (a.xiao_build / "zephyr.uf2", "xiao_kinglet.uf2"),
+              (a.sdk / "LICENSE", "LICENSE.himax-sdk"), (HERE.parents[2] / "LICENSE", "LICENSE.apache-2.0")]
+    for f in ("xmodem_send.py", "requirements.txt"):  # Himax's flashing script, unchanged (MIT)
+        copies.append((a.sdk / "xmodem" / f, f))
+    for f in ("flash_board.py", "README.md", "assembled.jpg", "NOTICE"):
+        copies.append((HERE / f, f))
+    for f in ("index.html", "app.mjs", "parse.mjs", "names.json"):  # the web page, served from localhost
+        copies.append((HERE.parent / "app" / f, Path("app") / f))
 
-    shutil.copy(a.board_image, out / "grove_kinglet_xs.img")
-    shutil.copy(a.model, out / a.model.name)
-    shutil.copy(a.xiao_build / "zephyr.uf2", out / "xiao_kinglet.uf2")
+    hex_file = a.xiao_build / "zephyr.hex"
+    for src in [hex_file, *(src for src, _ in copies)]:
+        if not src.is_file():
+            ap.error(f"missing input file: {src}")
+    if out.exists():
+        if not out.is_dir() or (any(out.iterdir()) and not (out / "SHA256SUMS").is_file()):
+            ap.error(f"{out}: expected an empty directory or an earlier bundle containing SHA256SUMS")
+        shutil.rmtree(out)
+    (out / "app").mkdir(parents=True)
+
+    for src, name in copies:
+        shutil.copy(src, out / name)
     # the same image as a serial-DFU package, for hosts where the UF2 drive cannot be mounted
     subprocess.check_call(["adafruit-nrfutil", "dfu", "genpkg", "--dev-type", "0x0052", "--application",
-                           str(a.xiao_build / "zephyr.hex"), str(out / "xiao_kinglet_dfu.zip")])
-    for f in ("xmodem_send.py", "requirements.txt"):  # Himax's flashing script, unchanged (MIT)
-        shutil.copy(a.sdk / "xmodem" / f, out / f)
-    shutil.copy(a.sdk / "LICENSE", out / "LICENSE.himax-sdk")
-    shutil.copy(HERE.parents[2] / "LICENSE", out / "LICENSE.apache-2.0")
-    for f in ("flash_board.py", "README.md", "assembled.jpg", "NOTICE"):
-        shutil.copy(HERE / f, out / f)
-
-    (out / "app").mkdir()
-    for f in ("index.html", "app.mjs", "parse.mjs", "names.json"):  # the web page, served from localhost
-        shutil.copy(HERE.parent / "app" / f, out / "app" / f)
+                           str(hex_file), str(out / "xiao_kinglet_dfu.zip")])
 
     files = sorted(p for p in out.rglob("*") if p.is_file())
     (out / "SHA256SUMS").write_text(

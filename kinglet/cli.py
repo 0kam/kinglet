@@ -60,6 +60,7 @@ AUDIO_EXTS = {".wav", ".flac", ".mp3", ".ogg", ".m4a", ".wma", ".aac", ".opus"}
 # the demonstration files, at a fixed commit of the repository (the recordings are CC BY-NC: not in the package)
 DEMO_URL = "https://raw.githubusercontent.com/0kam/kinglet/5adadc7049c8669425bce15311bce44fd5773036"
 DEMO_FILES = {
+    "demo/ATTRIBUTION.md": "b6b338baf5af9b62864dae26d9a1bd10157290e5453d08b86277bbd68d60ee30",
     "demo/audio/BIAL_20210420_071504_0-20s.flac": "97a6f6c8a346eade4c9ea6f1bb2148334aacc313549c6e02499eb5f037982ca9",
     "demo/audio/SCHF_20230422_045610_0-20s.flac": "4154b1a7d08de0f987e8715902db9be7049970f608b0123e7e51ec06673391af",
     "demo/audio/SCHG_20160501_034000_0-20s.flac": "5bc9b7be227252849d5c3b94c6851d25eff6fd651fa7c9d5610538659fb16e17",
@@ -87,8 +88,14 @@ def gather(paths: list[Path]) -> list[tuple[Path, str]]:
     files = list({os.path.abspath(f): f for f in files}.values())  # a file given twice is analysed once
     try:
         base = os.path.commonpath([os.path.abspath(p if p.is_dir() else p.parent) for p in paths])
-    except ValueError:  # inputs on different Windows drives: names keep the drive, without its colon
-        return [(f, Path(os.path.abspath(f)).as_posix().replace(":", "")) for f in files]
+    except ValueError:  # different Windows roots: C:/... -> C/..., //server/share/... -> UNC/server/share/...
+        names = []
+        for f in files:
+            p = Path(os.path.abspath(f))
+            drive = p.drive.replace("\\", "/").removeprefix("//?/").removeprefix("//./")
+            root = drive.replace("//", "UNC/", 1).removesuffix(":")
+            names.append((f, Path(root, *p.parts[1:]).as_posix()))
+        return names
     return [(f, Path(os.path.relpath(f, base)).as_posix()) for f in files]
 
 
@@ -165,10 +172,33 @@ def analyze(args) -> None:
         tables, folder = {formats[0]: out}, out.parent
     else:
         tables, folder = {f: out / TABLES[f] for f in formats if f in TABLES}, out
-    model = open_model(args, out.with_suffix(".species.csv") if to_file else out / "species.csv")
     files = gather(args.audio)
     if not files:
         sys.exit("no audio files found")
+    species_csv = out.with_suffix(".species.csv") if to_file else out / "species.csv"
+    outputs = list(tables.values())
+    if args.species and args.species.startswith("ebird:"):
+        outputs.append(species_csv)
+    inputs, per_file = set(), {}
+    for path, name in files:
+        if path.exists():
+            st = path.stat()
+            inputs.add((st.st_dev, st.st_ino))  # same identity as os.path.samefile, including hard links
+        paths = {}
+        if "raven" in formats:
+            paths["raven"] = folder / (name + ".selection.table.txt")
+        if "audacity" in formats:
+            paths["audacity"] = folder / (name + ".labels.txt")
+        if args.embeddings:
+            paths["embeddings"] = args.embeddings / (name + ".npz")
+        per_file[name] = paths
+        outputs.extend(paths.values())
+    for path in outputs:
+        if path.exists():
+            st = path.stat()
+            if (st.st_dev, st.st_ino) in inputs:
+                sys.exit(f"output would overwrite an input file: {str(path)!r}")
+    model = open_model(args, species_csv)
     live_groups = {g: t for g, t in model.group_thresholds.items() if t is not None}
     t0, audio_s, n_det, failed = time.time(), 0.0, 0, []
     with contextlib.ExitStack() as stack:
@@ -194,17 +224,17 @@ def analyze(args) -> None:
                 writers["birdnet"].writerows([f"{d['start_s']:.1f}", f"{d['end_s']:.1f}", d["scientific_name"],
                                               common(d), f"{d['score']:.4f}", str(path)] for d in species)
             if "raven" in formats:
-                write_tsv(folder / (name + ".selection.table.txt"), HEADERS["raven"],
+                write_tsv(per_file[name]["raven"], HEADERS["raven"],
                           [[i, "Spectrogram 1", 1, f"{d['start_s']:.3f}", f"{d['end_s']:.3f}", 0, SR // 2,
                             d["label"], d["scientific_name"], common(d), f"{d['score']:.4f}"]
                            for i, d in enumerate(species, 1)])
             if "audacity" in formats:
-                write_tsv(folder / (name + ".labels.txt"), None,
+                write_tsv(per_file[name]["audacity"], None,
                           [[f"{d['start_s']:.3f}", f"{d['end_s']:.3f}", f"{common(d)} {d['score']:.3f}"]
                            for d in species])
             n_det += len(res.detections)
             if args.embeddings:
-                npz = args.embeddings / (name + ".npz")
+                npz = per_file[name]["embeddings"]
                 npz.parent.mkdir(parents=True, exist_ok=True)
                 np.savez(npz, t_start=res.starts, embedding=res.embeddings.astype(np.float16))
             audio_s += res.starts[-1] + 5.0
@@ -214,10 +244,7 @@ def analyze(args) -> None:
     print(f"{n_det} rows (species top {args.top_k}/window >= {args.min_score}; groups: "
           f"{', '.join(f'{g} >= {t}' for g, t in live_groups.items()) or 'none'}) -> {out}")
     if failed:
-        stale = [p for name in failed for p, on in ((folder / (name + ".selection.table.txt"), "raven" in formats),
-                                                     (folder / (name + ".labels.txt"), "audacity" in formats),
-                                                     (args.embeddings and args.embeddings / (name + ".npz"), True))
-                 if on and p and p.exists()]  # left from an earlier run: kept, but named
+        stale = [p for name in failed for p in per_file[name].values() if p.exists()]
         sys.exit(f"{len(failed)} of {len(files)} files could not be read and were skipped:\n  " + "\n  ".join(failed)
                  + "".join(f"\n  (an earlier run's output is still there: {p})" for p in stale))
 
@@ -243,6 +270,7 @@ def demo(args) -> None:
         sys.exit(f"demo FAILED: {len(bad)} detections differ from demo/expected_detections.csv: {bad}")
     print(f"\nOK: all {len(got)} detections match the expected ones (scores within {SCORE_TOL}).\n"
           f"The recordings are in {audio.parent} (WABAD excerpts, CC BY-NC 4.0).\n"
+          f"Recording credits: {files['ATTRIBUTION.md']}\n"
           "Next: kinglet analyze YOUR_FOLDER --species JP   (or --species your_list.csv)")
 
 

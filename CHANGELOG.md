@@ -37,7 +37,8 @@ Fixed:
 - Files with the same name in different folders no longer share a `file` value or overwrite each other's
   embedding file.
 - An unreadable file no longer stops the run: it is skipped and listed at the end (exit status 1).
-- Long files are decoded and scored in blocks of 128 windows; memory no longer grows with file length.
+- Long files are decoded and scored in blocks of 128 windows. The CLI holds decoded audio one block at a time,
+  and results are kept until the file is written.
   The windows are exactly those of v0.4.
 - A missing ffmpeg or model file gives a one-line message (with an install hint for ffmpeg).
 - Species lists saved by Excel as "CSV UTF-8" (with a byte-order mark) are read; lists may hold scientific

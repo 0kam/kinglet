@@ -5,12 +5,13 @@ Run: python -m unittest discover tests"""
 import contextlib
 import csv
 import io
-import os
+import ntpath
 import shutil
 import tempfile
 import unittest
 import wave
-from pathlib import Path
+import weakref
+from pathlib import Path, PureWindowsPath
 from types import SimpleNamespace
 from unittest import mock
 
@@ -18,6 +19,8 @@ import numpy as np
 
 import kinglet
 from kinglet import SR, WIN, cli, pack
+
+CHANGELOG = Path(__file__).resolve().parents[1] / "CHANGELOG.md"
 
 
 class Windows(unittest.TestCase):
@@ -180,6 +183,28 @@ def read_csv(path: Path) -> list[list[str]]:
 
 
 class Analyze(unittest.TestCase):
+    @unittest.skipUnless(CHANGELOG.is_file(), "no changelog in sdist")
+    def test_cli_memory_claim(self):
+        """If the CLI retains earlier embeddings, its release notes must say that results accumulate per file."""
+        refs = []
+        run = kinglet.Kinglet.run
+
+        def track(model, windows):
+            if len(refs) == 2 and refs[0]() is not None:
+                notes = CHANGELOG.read_text(encoding="utf-8")
+                self.assertTrue("results are kept until the file is written" in notes.split("## 0.4.0")[0],
+                                "CLI still holds the first block's embeddings while scoring the third block")
+            emb, scores, groups = run(model, windows)
+            refs.append(weakref.ref(emb))
+            return emb, scores, groups
+
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(kinglet, "BLOCK", 1), \
+                mock.patch.object(kinglet.Kinglet, "run", track):
+            d = Path(d)
+            run_analyze({"rec.wav": np.zeros(3 * WIN, np.float32)}, "rec.wav", "--model", str(d / "toy.onnx"),
+                        "--pack", str(toy_pack(d)), "--out", str(d / "det.csv"))
+        self.assertEqual(len(refs), 3)
+
     def test_detections_csv(self):
         """Identity head over 4 classes, so window probabilities are the softmax of its first 4 samples:
         3 species, one group member ("Speech", human_voice threshold 0.3); exact pack."""
@@ -351,6 +376,36 @@ class Analyze(unittest.TestCase):
                 run_analyze({}, *argv, "--format", "raven", "--out", str(d / "x.tsv"))
             self.assertIn("is a file name, which holds one table", cm.exception.code)
 
+    def test_refuses_output_aliases_before_writing(self):
+        for name in (None, "detections.csv", "detections.birdnet.csv", "a.wav.selection.table.txt",
+                     "a.wav.labels.txt", "a.wav.npz", "species.csv"):
+            with self.subTest(output=name), tempfile.TemporaryDirectory() as d:
+                first, second = Path(d) / "a.wav", Path(d) / "b.wav"
+                first.touch()
+                second.touch()
+                out, formats, dest = second, "kinglet", second
+                if name:
+                    out, formats = Path(d) / "out", "kinglet,birdnet,raven,audacity"
+                    out.mkdir()
+                    dest = out / name
+                    if name == "a.wav.labels.txt":
+                        try:
+                            dest.symlink_to(second)
+                        except OSError as e:
+                            if getattr(e, "winerror", None) == 1314:
+                                self.skipTest("creating a symlink needs Windows developer mode or a privilege")
+                            raise
+                    else:
+                        dest.hardlink_to(second)
+                with mock.patch.object(cli, "open_model") as model, \
+                        mock.patch.object(Path, "open", side_effect=AssertionError("opened an output for writing")), \
+                        self.assertRaises(SystemExit) as cm:
+                    run_analyze({}, str(first), str(second), "--format", formats, "--out", str(out),
+                                "--embeddings", str(out), "--species", "ebird:DE")
+                self.assertIn(repr(str(dest)), str(cm.exception))
+                self.assertEqual(len(str(cm.exception).splitlines()), 1)
+                model.assert_not_called()  # resolving an eBird region also writes a file
+
     def test_hop_zero_is_one_line(self):
         with self.assertRaises(SystemExit) as cm:
             run_analyze({}, "rec.wav", "--hop", "0")
@@ -392,9 +447,17 @@ class Analyze(unittest.TestCase):
             (d / "._a.flac").touch()  # macOS metadata on SD cards: not audio
             self.assertEqual(cli.gather([d, d / "a.flac"]), [(d / "a.flac", "a.flac"), (d / "b.WAV", "b.WAV"),
                                                               (d / "sub/c.mp3", "sub/c.mp3")])  # a.flac once
-            with mock.patch("os.path.commonpath", side_effect=ValueError("Paths don't have the same drive")):
-                self.assertEqual(cli.gather([d / "a.flac"]),
-                                 [(d / "a.flac", Path(os.path.abspath(d / "a.flac")).as_posix().replace(":", ""))])
+
+    def test_gather_mixed_windows_roots(self):
+        files = [PureWindowsPath(p) for p in ("C:/site/rec.wav", "//server/share/site/rec.wav",
+                                              "//?/D:/site/rec.wav", "//?/UNC/server/share2/site/rec.wav")]
+        with mock.patch.object(cli, "os", SimpleNamespace(path=ntpath)), \
+                mock.patch.object(cli, "Path", PureWindowsPath), \
+                mock.patch.object(PureWindowsPath, "is_dir", return_value=False, create=True):
+            names = [name for _, name in cli.gather(files)]
+        self.assertTrue(all(not PureWindowsPath(name).anchor for name in names), names)
+        self.assertEqual(names, ["C/site/rec.wav", "UNC/server/share/site/rec.wav",
+                                 "D/site/rec.wav", "UNC/server/share2/site/rec.wav"])
 
 
 if __name__ == "__main__":

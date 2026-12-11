@@ -6,7 +6,33 @@ on:
   workflow_dispatch: {}
 
 jobs:
+  check-version:
+    if: github.ref_type != 'tag' || startsWith(github.ref_name, 'v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      publish: ${{ steps.version.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: version
+        shell: python
+        run: |
+          import os
+          import tomllib
+          ref = os.environ["GITHUB_REF_NAME"]  # release tag or checked-out workflow_dispatch ref
+          if os.environ["GITHUB_REF_TYPE"] == "tag" and not ref.startswith("v"):
+              raise SystemExit(0)  # Actions startsWith also matches uppercase V
+          with open("pyproject.toml", "rb") as f:
+              expected = "v" + tomllib.load(f)["project"]["version"]
+          if ref != expected:
+              raise SystemExit(f"Expected {expected}, got {ref}")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              print("publish=true", file=f)
+
   publish:
+    needs: check-version
+    if: needs.check-version.outputs.publish == 'true'
     runs-on: ubuntu-latest
     environment: pypi
     permissions:

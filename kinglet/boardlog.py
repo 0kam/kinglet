@@ -44,6 +44,10 @@ def read_file(path: str | Path) -> tuple[dict, np.ndarray, dict]:
 
     A truncated last record (power cut during a write) is dropped; records whose magic or CRC do not
     match are dropped and counted."""
+    return _read_file(path)[:3]
+
+
+def _read_file(path: str | Path) -> tuple[dict, np.ndarray, dict, np.ndarray]:
     raw = Path(path).read_bytes()
     if len(raw) < HEADER_DTYPE.itemsize:
         raise ValueError(f"{path}: {len(raw)} bytes, shorter than the {HEADER_DTYPE.itemsize}-byte header")
@@ -67,7 +71,7 @@ def read_file(path: str | Path) -> tuple[dict, np.ndarray, dict]:
                    zlib.crc32(rows[i * dtype.itemsize : i * dtype.itemsize + crc_end])
                    == rec["crc32"][i] for i in range(n)], bool)
     skipped = {"bad_records": int(n - ok.sum()), "truncated_bytes": len(body) - n * dtype.itemsize}
-    return header, rec[ok], skipped
+    return header, rec[ok], skipped, np.flatnonzero(ok)
 
 
 def parse_time(text: str) -> datetime:
@@ -84,7 +88,8 @@ def chunk_files(session: str | Path) -> list[Path]:
 
 def read(path: str | Path, start: datetime | str | None = None) -> dict:
     """A session directory (KLnnnn/, all its .BIN chunks in order) or one .BIN file -> dict with
-    "window" (n,), "first_xfer" (n,), "offset_s" (n,; window start in seconds after the board started
+    "window" (n,), "chunk" (n, file number), "slot" (n, zero-based physical record index in that file),
+    "first_xfer" (n,), "offset_s" (n,; window start in seconds after the board started
     capturing), "time" (n, datetime64[ms] or None), "unix_ms" (n,; the clock reading stored with each
     window, 0 where there is none), "feature" (n, 1280) int8, "scale", "zero_point",
     "header" (of the first file with a header; None if there is none), "files" and "skipped" (summed
@@ -102,15 +107,16 @@ def read(path: str | Path, start: datetime | str | None = None) -> dict:
     if not files:
         raise FileNotFoundError(f"no F*.BIN files in {p}")
     short = [f for f in files if f.stat().st_size < HEADER_DTYPE.itemsize]
-    parts = [read_file(f) for f in files if f not in short]
+    parts = [_read_file(f) for f in files if f not in short]
     skipped = {"bad_records": 0, "truncated_bytes": 0, "short_files": len(short)}
     if not parts:
         return {"window": np.zeros(0, np.uint32), "first_xfer": np.zeros(0, np.uint32),
+                "chunk": np.zeros(0, np.uint32), "slot": np.zeros(0, np.intp),
                 "offset_s": np.zeros(0), "time": None, "unix_ms": np.zeros(0, np.uint64),
                 "feature": np.zeros((0, 1280), np.int8),
                 "scale": None, "zero_point": None, "header": None, "files": files, "skipped": skipped}
     header = parts[0][0]
-    for h, _, s in parts:
+    for h, _, s, _ in parts:
         for k in ("version", "session", "feature_scale", "feature_zero_point", "rate_hz", "xfer_samples",
                   "model"):
             if h[k] != header[k]:
@@ -118,7 +124,7 @@ def read(path: str | Path, start: datetime | str | None = None) -> dict:
                                  f"{header[k]!r}")
         for k in ("bad_records", "truncated_bytes"):
             skipped[k] += s[k]
-    rec = np.concatenate([r for _, r, _ in parts])
+    rec = np.concatenate([r for _, r, _, _ in parts])
     offset = rec["first_xfer"].astype(np.float64) * header["xfer_samples"] / header["rate_hz"]
     unix_ms = rec["unix_ms"].copy() if "unix_ms" in rec.dtype.names else np.zeros(len(rec), np.uint64)
     time = None
@@ -137,6 +143,8 @@ def read(path: str | Path, start: datetime | str | None = None) -> dict:
         time = t0 + np.round(offset * 1000).astype("timedelta64[ms]")  # UTC
     return {
         "window": rec["window"].copy(), "first_xfer": rec["first_xfer"].copy(), "offset_s": offset,
+        "chunk": np.concatenate([np.full(len(r), h["chunk"], np.uint32) for h, r, _, _ in parts]),
+        "slot": np.concatenate([slots for _, _, _, slots in parts]),
         "time": time, "unix_ms": unix_ms, "feature": rec["feature"].copy(),
         "scale": header["feature_scale"],
         "zero_point": header["feature_zero_point"], "header": header, "files": files, "skipped": skipped,
@@ -159,8 +167,8 @@ def clock_times(offset_s: np.ndarray, unix_ms: np.ndarray, window_s: float) -> n
 def read_wav(path: str | Path) -> tuple[int, np.ndarray]:
     """Acccc.WAV of the audio build -> (sample rate, int16 samples). The board writes the WAV sizes only
     when a chunk closes; after a power cut they read 0, so the data length is taken from the file size
-    (44-byte header, whole samples). Window k is samples [k * window_samples, (k + 1) * window_samples),
-    matching the k-th record of the chunk's .BIN file."""
+    (44-byte header, whole samples). For each row returned by `read`, open its chunk's WAV and take
+    samples [slot * window_samples, (slot + 1) * window_samples) using the row's physical slot."""
     raw = Path(path).read_bytes()
     if len(raw) < 44 or raw[:4] != b"RIFF" or raw[8:16] != b"WAVEfmt ":
         raise ValueError(f"{path}: not a board WAV file")

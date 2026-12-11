@@ -80,5 +80,7 @@ Use `read_wav` and not an audio player for the last file of a folder.
 The board saves after every window, so that file was never closed and its header says it is empty.
 `read_wav` takes the length from the file size.
 
-Record number *k* of `F0000.BIN` (counted from 0) is samples *k* x 160,000 to (*k* + 1) x 160,000 of `A0000.WAV`.
-The same holds for each later pair of files.
+For row `i`, `log["chunk"][i]` gives the WAV file number (for example, 2 means `A0002.WAV`).
+Set `slot = log["slot"][i]` and `n = log["header"]["window_samples"]`.
+The window is `audio[slot * n : (slot + 1) * n]` in that WAV.
+Slots start at zero in each file and count damaged records too, so the audio stays aligned when the reader skips a record.
