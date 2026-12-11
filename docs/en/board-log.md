@@ -7,6 +7,7 @@ This page shows how to read that card on a computer.
 
 The kit and its guide are on the
 [releases page](https://github.com/0kam/kinglet/releases) ("Board kit").
+Use the [kit's web page](https://0kam.github.io/kinglet/board/) to set the board's clock and view results over Bluetooth.
 The firmware and its build notes are in
 [`paper/mcu`](https://github.com/0kam/kinglet/tree/main/paper/mcu) of the repository.
 

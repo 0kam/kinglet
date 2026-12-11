@@ -6,6 +6,7 @@ Kinglet XS は、マイコンボード（Grove Vision AI Module V2）でも動�
 このページでは、そのカードをパソコンで読む方法を説明します。
 
 キットと手順書は[リリースのページ](https://github.com/0kam/kinglet/releases)にあります（「Board kit」）。
+[キットのウェブページ](https://0kam.github.io/kinglet/board/)では、Bluetooth でボードの時計を合わせたり、判別結果を確認したりできます。
 ファームウェアとビルドの記録は、リポジトリの
 [`paper/mcu`](https://github.com/0kam/kinglet/tree/main/paper/mcu) にあります。
 

@@ -1,7 +1,8 @@
 site_name: Kinglet
+site_url: https://0kam.github.io/kinglet/ja/
 site_description: 録音から鳥の種や他の音を、普通のノートパソコンで見つけます。
 repo_url: https://github.com/0kam/kinglet
-edit_uri: ""  # no edit link until the docs are on the default branch
+edit_uri: edit/main/docs/ja/
 docs_dir: ja
 theme:
   name: readthedocs
@@ -17,3 +18,4 @@ nav:
   - 出力の列: output-columns.md
   - Python API: python-api.md
   - よくある問題: troubleshooting.md
+  - English: https://0kam.github.io/kinglet/

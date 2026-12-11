@@ -22,6 +22,7 @@ classifiers = [
 
 [project.urls]
 Homepage = "https://github.com/0kam/kinglet"
+Documentation = "https://0kam.github.io/kinglet/"
 Releases = "https://github.com/0kam/kinglet/releases"
 "Model Card" = "https://github.com/0kam/kinglet/blob/main/MODEL_CARD.md"
 Changelog = "https://github.com/0kam/kinglet/blob/main/CHANGELOG.md"

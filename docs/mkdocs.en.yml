@@ -1,7 +1,8 @@
 site_name: Kinglet
+site_url: https://0kam.github.io/kinglet/
 site_description: Find bird species and other sounds in field recordings on an ordinary laptop.
 repo_url: https://github.com/0kam/kinglet
-edit_uri: ""  # no edit link until the docs are on the default branch
+edit_uri: edit/main/docs/en/
 docs_dir: en
 theme:
   name: readthedocs
@@ -17,3 +18,4 @@ nav:
   - Output columns: output-columns.md
   - Python API: python-api.md
   - Common problems: troubleshooting.md
+  - 日本語: https://0kam.github.io/kinglet/ja/

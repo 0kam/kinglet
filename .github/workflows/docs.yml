@@ -1,0 +1,45 @@
+name: Deploy documentation to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'docs/**'
+      - 'paper/mcu/app/**'
+      - '.github/workflows/docs.yml'
+  workflow_dispatch: {}
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r docs/requirements.txt
+      - name: Build site
+        run: |
+          site_dir="$RUNNER_TEMP/site"
+          mkdocs build --strict -f docs/mkdocs.en.yml -d "$site_dir"
+          mkdocs build --strict -f docs/mkdocs.ja.yml -d "$site_dir/ja"
+          mkdir "$site_dir/board"
+          cp paper/mcu/app/{index.html,app.mjs,parse.mjs,names.json} "$site_dir/board/"
+          touch "$site_dir/.nojekyll"
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: ${{ runner.temp }}/site
+          include-hidden-files: true
+      - id: deployment
+        uses: actions/deploy-pages@v4
