@@ -109,12 +109,12 @@ tried by the author **[not verified]**.
 3. Seat the XIAO in the Grove board's socket, the two rows of pin holes along the board's long edges. The
    XIAO's USB-C port points the same way as the Grove board's own USB-C port, and the XIAO's metal can faces
    up. The XIAO then sits above the white Grove connector. All 14 pins must be in their holes.
-4. Power the pair with **one** USB-C cable, on the Grove board's port. A phone charger or a power bank will do.
+4. Power the pair with **one** USB-C cable in either board's port. A phone charger or a power bank will do.
    A computer is no longer needed.
 
 **Never connect both USB-C ports at the same time.** The two boards share their supply.
 
-Powering the pair through the XIAO's port was not tried **[not verified]**.
+The author tried the XIAO's port and the assembled kit ran.
 
 The board starts by itself. Within seconds of power-on it is classifying and writing to the card. It goes on
 until the power is removed. There is no switch and nothing to start. Step 4 shows whether it is running.

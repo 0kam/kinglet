@@ -2,7 +2,7 @@
 
 Follow these five steps if this is your first time using a board.
 You will put Kinglet on two boards, join them and watch the results on a web page.
-At the end, you can open the card and listen to a sound the board classified.
+At the end, you can open the detections table in a spreadsheet.
 
 The author tried flashing (copying the programs) on Linux only. The macOS and Windows commands are expected to work but have not been tested.
 
@@ -128,9 +128,9 @@ The board records all sound around it, including voices.
 Tell the people nearby and follow the rules of the place where you use it.
 
 **Never connect both USB-C ports at the same time. The two boards share their power supply.**
-Use one USB-C cable on the **Grove board's port** to power both boards.
+Plug one USB-C cable into either port to power the assembled kit.
+The author tried the XIAO's port and the kit ran.
 A phone charger will do. You can now use the boards without the computer.
-Powering the assembled boards through the XIAO's port was not tested.
 
 The board starts within seconds. There is no switch to press.
 It classifies every 5.12 seconds of sound, called a **window**, and writes every window to the card.
@@ -194,68 +194,14 @@ Unplug the USB-C cable, then take out the card. The board saves after every wind
 At most the last window is lost when you unplug it.
 
 Open the card on the computer. Each power-on creates a folder numbered `KL0000`, `KL0001` and so on.
-Each folder has a new set of files every 720 windows, about 61 minutes.
 
-| First file of each kind | What it holds |
-|---|---|
-| `A0000.WAV` | The sound in one channel. Each sample is one measurement of the sound. The board stores about 31,250 samples per second, with 16 bits per sample. |
-| `D0000.CSV` | A row for each species with a score (`prob`) of 0.1 or more in a window. The score is the probability the model gives that species. |
-| `F0000.BIN` | The time and features for each window. Each feature is stored as an 8-bit number. |
+- `A*.WAV` holds the sound.
+- `D*.CSV` is the detections table.
+- `F*.BIN` holds the features.
 
-Open `D0000.CSV` in a spreadsheet. The header is `window,first_xfer,class,code,prob,unix_ms`.
-The `code` column gives the eBird species code.
-Look up the code in `app/names.json` for the Japanese, English and scientific names.
-The board reads `unix_ms` at the end of the window, about 5.12 seconds after its start time in Python (`log["time"]`).
-This value counts milliseconds since the start of 1970 in UTC (Coordinated Universal Time).
-A zero means the clock had not yet been set.
-To display it as a date and time, enter `=A1/86400000+DATE(1970,1,1)` in an empty cell.
-Replace `A1` with the cell holding the nonzero `unix_ms` value. Format the result as a date and time. It is in UTC.
-Choose a detection and copy the number from its `window` column.
+You can open `D*.CSV` in a spreadsheet.
 
-The last WAV file in each folder was still open when power stopped.
-Its header, the information at the start of the file, says it is empty.
-Some audio players cannot open it. The Python reader below uses the actual file size.
-
-### Read the sound and rebuild embeddings in Python
-
-In the kit folder, use the same `.venv` you created in step 2. If you opened a new terminal, activate it again.
-Install `kinglet-bio` version 0.5.0 or later. The `[mcu]` extra adds the software for rebuilding embeddings.
-
-```bash
-pip install -U "kinglet-bio[mcu]"
-```
-
-Find the path to the session folder on your card. On Linux, it might be `/media/card/KL0000`. On Windows, it might be `E:/KL0000`.
-On macOS, an untested example is `/Volumes/CARD/KL0000` for a card named `CARD`.
-To listen to your detection, use that path and the window number you copied in [the listening example](board-log.md#listen).
-It writes a short WAV file you can open in an audio player.
-
-To read the features as well, type `python` in the same terminal and press Enter.
-In the example below, replace `/media/card/KL0000` in both paths with your card's folder.
-
-```python
-import kinglet
-from kinglet import boardlog
-
-log = boardlog.read("/media/card/KL0000")
-print(log["time"][:3] if log["time"] is not None else None)
-print(log["first_xfer"][:3])
-model = kinglet.fetch("kinglet-xs-v0.4.0.power.onnx")
-emb = kinglet.embedding_from_feature(model, log["feature"], log["scale"], log["zero_point"])
-rate, audio = boardlog.read_wav("/media/card/KL0000/A0000.WAV")
-```
-
-`log["time"]` gives the start time of each window in UTC if the clock was set.
-If successive values in `log["first_xfer"]` increase by more than 25, the sound between those two windows was not stored.
-There is a gap in the audio there. You do not need to repair anything.
-
-`kinglet.fetch` downloads the XS model on first use.
-Pass `log["scale"]` and `log["zero_point"]` as shown to convert the stored 8-bit numbers.
-`emb` holds 1,536 numbers per window. `rate` gives the number of samples per second and `audio` holds the sound.
-
-A test compared the rebuilt embeddings with computer XS embeddings for the same 512 windows.
-The average cosine similarity, a measure of how closely two embeddings point in the same direction, was 0.990.
-The rebuilt values can differ from the computer's values.
+**Next:** [Reading the board's card](board-log.md)
 
 ## If something does not work
 
@@ -286,5 +232,3 @@ Sections 5 and 9 of the [firmware build notes](https://github.com/0kam/kinglet/b
 
 Kinglet's own code and models use the Apache License 2.0.
 To build the firmware yourself, follow the [firmware build notes](https://github.com/0kam/kinglet/blob/main/paper/mcu/BUILD.md).
-
-**Next:** [Reading the board's card](board-log.md)

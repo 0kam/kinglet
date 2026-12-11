@@ -61,8 +61,8 @@ future device.
 - Chrome or Edge on a computer or Android phone with Bluetooth, for the [kit's web page](https://0kam.github.io/kinglet/board/).
   The Bluetooth connection does not work in Safari, Firefox or any browser on an iPhone.
 
-Use the Grove board's USB-C port to power the assembled kit.
-Powering the kit through the XIAO's port was not tried.
+Use either USB-C port to power the assembled kit.
+The author tried the XIAO's port and the kit ran.
 **Never connect both USB-C ports at the same time.** The boards share their power supply.
 A full card was not tested. Writing is expected to stop. Classification is expected to continue.
 

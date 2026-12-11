@@ -2,11 +2,9 @@
 
 The [Grove Vision AI Module V2](microcontroller.md) is a small computer board that identifies bird sounds with Kinglet XS.
 Its microSD card holds the sound and results.
-Use `kinglet-bio` 0.5.0 or later to match detections to sounds on a card the kit has written.
+You can match a detection in the table to the sound the board classified.
 
 ## What is on the card
-
-Unplug the USB-C cable before taking the card out of the Grove board.
 
 ![The microSD card in the lower board of the assembled kit](assets/assembled.jpg)
 
@@ -19,11 +17,14 @@ The board also stores **features**, numbers the model calculates from the sound 
 
 | File | What it holds |
 |---|---|
-| `A0000.WAV` | The sound in one channel, at about 31,250 samples (measurements of the sound) per second. |
-| `D0000.CSV` | One row per species with a score of 0.1 or more in a window. The score is in the `prob` column. |
+| `A0000.WAV` | The sound in one channel. The board stores about 31,250 samples (measurements of the sound) per second, with 16 bits per sample. |
+| `D0000.CSV` | One row per species with a score of 0.1 or more in a window. |
 | `F0000.BIN` | The stored features and the clock reading for every window. |
 
-The next set of files in the same folder is `A0001.WAV`, `D0001.CSV` and `F0001.BIN`.
+Every 720 windows (about 61 minutes), the board starts a new set of files in the same folder.
+The next set is `A0001.WAV`, `D0001.CSV` and `F0001.BIN`.
+
+## Open the detections table in a spreadsheet
 
 Open a detections table (`D*.CSV`) in a spreadsheet. The first row holds the column names.
 
@@ -31,25 +32,32 @@ Open a detections table (`D*.CSV`) in a spreadsheet. The first row holds the col
 window,first_xfer,class,code,prob,unix_ms
 ```
 
+`window` is the window number within the folder. `first_xfer` is the number of the first audio transfer in that window.
+`class` is the model's number for the species.
 The `code` column holds eBird's short code for the species. The kit's `app/names.json` gives its Japanese, English and scientific names.
 The score in `prob` is the probability the model gives that species.
-The board reads its clock at the **end** of a window. It writes that time in `unix_ms` as milliseconds since 1 January 1970 (UTC).
-Zero means the board had no clock reading.
+
+The board reads its clock at the **end** of a window. It writes that time in `unix_ms` as milliseconds since 1 January 1970 in Coordinated Universal Time (UTC).
+Zero means the board had no clock reading. Windows before you set the clock have this value.
 To see a date and time, enter `=A1/86400000+DATE(1970,1,1)` in an empty cell.
 Replace `A1` with the cell containing a nonzero `unix_ms`. Format the result as a date and time. It is in UTC.
 
-## The audio { #listen }
+Choose a detection you want to hear. Copy its number from the `window` column.
 
-Choose a detection in the spreadsheet. Copy its number from the `window` column.
-The following program saves that window as a sound file you can open in an audio player.
+## Install the reader
 
-Open a terminal in the kit folder and activate its `.venv` as in the [board kit guide](board-kit.md).
-Install the card tools if you have not done so already.
+Use the terminal in the kit folder and the `.venv` from [step 2 of the board kit guide](board-kit.md#2-copy-the-programs-to-the-boards).
+If you open a new terminal, return to the kit folder and activate that environment again.
+If you still need `kinglet-bio[mcu]` version 0.5.0 or later in this environment, run the command below.
+The `[mcu]` extra installs the software for rebuilding embeddings.
 
 ```bash
 pip install -U "kinglet-bio[mcu]"
 ```
 
+## Listen to a detection { #listen }
+
+The following program saves the window you chose as a short WAV file you can open in an audio player.
 In a text editor, copy the following lines into a new file. Save it as `listen.py` in the kit folder on your computer.
 
 ```python
@@ -87,7 +95,9 @@ print(f"{output.name} ({source.name} + {start / rate:.2f} s)")
 ```
 
 In the same terminal, run the command below. Replace the folder path with the session folder containing your CSV.
-On Windows it might be `E:/KL0000`. Replace `12` with the window number you copied.
+On Linux it might be `/media/card/KL0000`. On Windows it might be `E:/KL0000`.
+On macOS, an untested example is `/Volumes/CARD/KL0000` for a card named `CARD`.
+Replace `12` with the window number you copied.
 
 ```bash
 python listen.py "/media/card/KL0000" 12
@@ -97,7 +107,8 @@ Open the printed file name (for example, `window-12.wav`) in the kit folder.
 The number in seconds tells you where that window starts in the named `A*.WAV`.
 The program uses the window's file number and its slot in that file. Slots keep their positions even if a damaged record was skipped.
 
-If the board lost power while writing the last sound file, its header may say the file is empty.
+If you unplug the board while the last WAV file in a folder is open, its header says it is empty.
+The header is the information at the start of the file. Some audio players cannot open a file with this header.
 `read_wav` gets the length from the actual file size.
 
 ## Read a folder in Python
@@ -127,10 +138,10 @@ The first line says `None` if the session has no time.
 
 | Value in Python | What it tells you |
 |---|---|
-| `log["window"]` | The window number, counted through the whole folder. |
-| `log["first_xfer"]` | A counter at the start of each window. A step above 25 marks a gap in the audio. Some sound between those windows was not stored. No repair is needed. |
+| `log["window"]` | The number used in the table's `window` column. |
+| `log["first_xfer"]` | Compare successive windows. A step above 25 marks a gap in the audio. Some sound between those windows was not stored. No repair is needed. |
 | `log["time"]` | Each window's **start** time. With the kit clock set, this is in UTC, about 5.12 seconds before the time in `unix_ms`. |
-| `log["unix_ms"]` | The clock reading at the end of each window, or 0 if there was none. |
+| `log["unix_ms"]` | The clock reading used in the table's `unix_ms` column. |
 | `log["chunk"]` | The file number for each window. For sound, 2 means `A0002.WAV`. |
 | `log["slot"]` | The window's position in that file. The first slot is 0. |
 | `log["header"]` | Settings from the first file with a header. Its `window_samples` value gives the number of sound samples in one window. |
@@ -138,6 +149,14 @@ The first line says `None` if the session has no time.
 
 The Grove board gets the time from the XIAO. Set the XIAO's clock from the [kit's web page](https://0kam.github.io/kinglet/board/).
 The times you read depend on how accurately you set that clock.
+
+To read a whole sound file, use the path to a WAV file in your folder.
+
+```python
+rate, audio = boardlog.read_wav("/media/card/KL0000/A0000.WAV")
+```
+
+`rate` gives the number of samples per second. `audio` holds the sound.
 
 ## Embeddings from the card
 
