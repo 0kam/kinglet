@@ -127,14 +127,17 @@ long as the XIAO's own port is not connected.
 The Grove board has no clock. The XIAO keeps one, but only while it has power. It must be told the time once
 after every power-on. The web page does that.
 
-Start the page on the computer, from this folder:
+Open https://0kam.github.io/kinglet/board/ in Chrome or Edge, on a computer or an Android phone with Bluetooth.
+The page talks to the board directly; it sends nothing to a server.
+
+The same page is in this folder, for use without a network. Start it on the computer, from this folder:
 
 ```bash
 python -m http.server -d app 8000
 ```
 
-Open `http://localhost:8000` in Chrome or Edge on the same computer. (A browser allows Bluetooth only on
-`localhost` or on an `https://` address. To use a phone, the folder `app/` must be put on an `https://` site.)
+Then open `http://localhost:8000` on the same computer. (A browser allows Bluetooth only on `localhost` or on
+an `https://` address.)
 
 1. Press **Connect and set the clock** and choose **Kinglet** in the list.
 2. Wait for three lines to fill:
