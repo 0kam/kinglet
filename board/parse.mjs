@@ -83,9 +83,8 @@ export function setupRows({ checkedAt, connectedSince = null, clockWrittenAt = n
 
 const nameLanguages = ["ja", "en", "sci"];
 
-export function languageChoices(browserLanguage, savedPage, savedSpecies) {
-  const browserDefault = browserLanguage.startsWith("ja") ? "ja" : "en";
-  const page = ["ja", "en"].includes(savedPage) ? savedPage : browserDefault;
+export function languageChoices(savedPage, savedSpecies) {
+  const page = ["ja", "en"].includes(savedPage) ? savedPage : "en";
   return { page, species: nameLanguages.includes(savedSpecies) ? savedSpecies : page };
 }
 

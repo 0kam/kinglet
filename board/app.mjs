@@ -291,7 +291,7 @@ $("connect").onclick = async () => {
 $("disconnect").onclick = () => disconnect(connection, "disconnected");
 
 function renderLanguage() {
-  const { page, species } = languageChoices(navigator.language, savedPage, savedSpecies);
+  const { page, species } = languageChoices(savedPage, savedSpecies);
   $("page-lang").value = document.documentElement.lang = page;
   $("lang").value = species;
   for (const el of document.querySelectorAll("[data-i18n]")) el.textContent = t(el.dataset.i18n);
