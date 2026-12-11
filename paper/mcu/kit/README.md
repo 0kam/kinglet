@@ -44,8 +44,9 @@ place where you use it.
 | Computer with Python 3.10 or later | to flash the boards and to read the card |
 | Phone or computer with Chrome or Edge and Bluetooth | for the web page. Safari and Firefox cannot do this, and no browser on an iPhone can |
 
-<!-- TODO (author): whether the XIAO is sold with headers soldered, and whether the Grove board's socket is
-     fitted as sold; then say plainly whether any soldering is needed. -->
+One soldering job may be needed. On the boards used here the Grove board came with its socket fitted, and the
+XIAO came with its pin headers loose. Solder the two 7-pin headers to the XIAO, pins pointing down, away from
+the metal can. A XIAO sold with headers already soldered needs nothing.
 
 When the card is full the board stops writing and goes on classifying **[not verified]**.
 
@@ -110,8 +111,6 @@ tried by the author **[not verified]**.
    up. The XIAO then sits above the white Grove connector. All 14 pins must be in their holes.
 4. Power the pair with **one** USB-C cable, on the Grove board's port. A phone charger or a power bank will do.
    A computer is no longer needed.
-
-<!-- TODO (author): where the reset buttons are, and what the LEDs show after power-on. -->
 
 **Never connect both USB-C ports at the same time.** The two boards share their supply.
 
