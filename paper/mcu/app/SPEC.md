@@ -34,8 +34,8 @@ stops nothing; after step 2 it can be closed.
 
 ## Languages
 
-- **Page language**: English or Japanese, one `<select>` in the header, on every view. Default: Japanese when
-  `navigator.language` starts with `ja`, else English. All visible text, including status and error messages,
+- **Page language**: English or Japanese, one `<select>` in the header, on every view. Default: English, whatever
+  the browser's language (owner's decision, 2026-12-11); a saved choice wins. All visible text, including status and error messages,
   comes from one table in `app.mjs` with the two languages side by side; `<html lang>` follows the choice.
 - **Species names** (live view): Japanese, English or scientific, its own `<select>`. Default: the page
   language. The chosen name is shown large, the other two small beside it. A species without the chosen name

@@ -90,11 +90,11 @@ assert.deepEqual(setupRows({ ...source, card: parseCard(cardLine) }), {
 assert.deepEqual(setupRows({ card: parseCard("S,0,0") }).card, { key: "cardData", state: "ok", session: 0 });
 assert.deepEqual(setupRows({ card: parseCard("S,-1,1") }).card, { key: "cardOff", state: "problem" });
 
-assert.deepEqual(languageChoices("ja-JP", null, null), { page: "ja", species: "ja" });
-assert.deepEqual(languageChoices("fr", null, null), { page: "en", species: "en" });
-assert.deepEqual(languageChoices("ja", "en", "sci"), { page: "en", species: "sci" });
-assert.deepEqual(languageChoices("en", "ja", "xx"), { page: "ja", species: "ja" });
-assert.deepEqual(languageChoices("ja", "sci", "en"), { page: "ja", species: "en" });
+assert.deepEqual(languageChoices(null, null), { page: "en", species: "en" });
+assert.deepEqual(languageChoices("ja", null), { page: "ja", species: "ja" });
+assert.deepEqual(languageChoices("en", "sci"), { page: "en", species: "sci" });
+assert.deepEqual(languageChoices("ja", "xx"), { page: "ja", species: "ja" });
+assert.deepEqual(languageChoices("sci", "ja"), { page: "en", species: "ja" });
 
 const bird = { ja: "イワヒバリ", en: "Alpine Accentor", sci: "Prunella collaris" };
 assert.deepEqual(speciesNames({ alpacc1: bird }, "alpacc1", "ja"), { primary: bird.ja, others: [bird.en, bird.sci] });
