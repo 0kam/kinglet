@@ -63,9 +63,9 @@ def load_pack(pack: str | Path | dict) -> dict:
 
 
 def read_species_csv(path: str | Path) -> list[dict]:
-    """Rows need scientific_name (+ optional ebird_code, common_name, japanese_name, vocab_index); fold
-    completes and checks them (see species_rows). The file is read as UTF-8, with or without the byte-order
-    mark Excel writes."""
+    """Read a UTF-8 CSV with a required scientific_name column and optional ebird_code, common_name,
+    japanese_name and vocab_index columns. If a row has an ebird_code but no scientific_name or
+    vocab_index, fold keeps it as unmatched and the CLI warns. A UTF-8 byte-order mark is accepted."""
     try:
         with Path(path).open(encoding="utf-8-sig", newline="") as f:
             reader = csv.DictReader(f, restval="")

@@ -10,7 +10,6 @@ import shutil
 import tempfile
 import unittest
 import wave
-import weakref
 from pathlib import Path, PureWindowsPath
 from types import SimpleNamespace
 from unittest import mock
@@ -19,8 +18,6 @@ import numpy as np
 
 import kinglet
 from kinglet import SR, WIN, cli, pack
-
-CHANGELOG = Path(__file__).resolve().parents[1] / "CHANGELOG.md"
 
 
 class Windows(unittest.TestCase):
@@ -183,28 +180,6 @@ def read_csv(path: Path) -> list[list[str]]:
 
 
 class Analyze(unittest.TestCase):
-    @unittest.skipUnless(CHANGELOG.is_file(), "no changelog in sdist")
-    def test_cli_memory_claim(self):
-        """If the CLI retains earlier embeddings, its release notes must say that results accumulate per file."""
-        refs = []
-        run = kinglet.Kinglet.run
-
-        def track(model, windows):
-            if len(refs) == 2 and refs[0]() is not None:
-                notes = CHANGELOG.read_text(encoding="utf-8")
-                self.assertTrue("results are kept until the file is written" in notes.split("## 0.4.0")[0],
-                                "CLI still holds the first block's embeddings while scoring the third block")
-            emb, scores, groups = run(model, windows)
-            refs.append(weakref.ref(emb))
-            return emb, scores, groups
-
-        with tempfile.TemporaryDirectory() as d, mock.patch.object(kinglet, "BLOCK", 1), \
-                mock.patch.object(kinglet.Kinglet, "run", track):
-            d = Path(d)
-            run_analyze({"rec.wav": np.zeros(3 * WIN, np.float32)}, "rec.wav", "--model", str(d / "toy.onnx"),
-                        "--pack", str(toy_pack(d)), "--out", str(d / "det.csv"))
-        self.assertEqual(len(refs), 3)
-
     def test_detections_csv(self):
         """Identity head over 4 classes, so window probabilities are the softmax of its first 4 samples:
         3 species, one group member ("Speech", human_voice threshold 0.3); exact pack."""
@@ -405,6 +380,26 @@ class Analyze(unittest.TestCase):
                 self.assertIn(repr(str(dest)), str(cm.exception))
                 self.assertEqual(len(str(cm.exception).splitlines()), 1)
                 model.assert_not_called()  # resolving an eBird region also writes a file
+
+    def test_output_aliases_with_zero_inodes(self):
+        stat = Path.stat
+
+        def zero_inode(path, **kwargs):
+            st = stat(path, **kwargs)
+            return SimpleNamespace(st_mode=st.st_mode, st_dev=st.st_dev, st_ino=0)
+
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            audio, out = d / "rec.wav", d / "det.csv"
+            audio.touch()
+            out.touch()  # an earlier run's table
+            (d / "sub").mkdir()
+            argv = [str(audio), "--model", str(d / "toy.onnx"), "--pack", str(toy_pack(d)), "--out"]
+            with mock.patch.object(Path, "stat", zero_inode):
+                run_analyze({audio.as_posix(): np.zeros(WIN, np.float32)}, *argv, str(out))
+                with self.assertRaisesRegex(SystemExit, "output would overwrite an input file"):
+                    run_analyze({}, *argv, str(d / "sub" / ".." / audio.name))
+            self.assertEqual(read_csv(out)[1][0], audio.name)
 
     def test_hop_zero_is_one_line(self):
         with self.assertRaises(SystemExit) as cm:

@@ -155,6 +155,12 @@ def write_tsv(path: Path, header: list | None, rows) -> None:
         w.writerows(rows)
 
 
+def _file_identity(path: Path) -> tuple[int, int] | Path:
+    """Identify hard links by inode, falling back to the resolved path on filesystems that report zero."""
+    st = path.stat()
+    return (st.st_dev, st.st_ino) if st.st_ino else path.resolve()
+
+
 def analyze(args) -> None:
     formats = args.format.split(",")
     if unknown := set(formats) - set(FORMATS):
@@ -182,8 +188,7 @@ def analyze(args) -> None:
     inputs, per_file = set(), {}
     for path, name in files:
         if path.exists():
-            st = path.stat()
-            inputs.add((st.st_dev, st.st_ino))  # same identity as os.path.samefile, including hard links
+            inputs.add(_file_identity(path))
         paths = {}
         if "raven" in formats:
             paths["raven"] = folder / (name + ".selection.table.txt")
@@ -194,10 +199,8 @@ def analyze(args) -> None:
         per_file[name] = paths
         outputs.extend(paths.values())
     for path in outputs:
-        if path.exists():
-            st = path.stat()
-            if (st.st_dev, st.st_ino) in inputs:
-                sys.exit(f"output would overwrite an input file: {str(path)!r}")
+        if path.exists() and _file_identity(path) in inputs:
+            sys.exit(f"output would overwrite an input file: {str(path)!r}")
     model = open_model(args, species_csv)
     live_groups = {g: t for g, t in model.group_thresholds.items() if t is not None}
     t0, audio_s, n_det, failed = time.time(), 0.0, 0, []

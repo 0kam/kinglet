@@ -20,7 +20,9 @@ class Publish(unittest.TestCase):
         check, publish = workflow.split("  publish:\n")
         self.assertIn("    if: needs.check-version.outputs.publish == 'true'", publish)
         self.assertIn("    needs: check-version", publish)
-        self.assertIn("    if: github.ref_type != 'tag' || startsWith(github.ref_name, 'v')", check)
+        self.assertIn("    if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')", check)
+        self.assertIn('uses: actions/setup-python@v5\n        with:\n          python-version: "3.12"',
+                      check.split("shell: python")[0])
         self.assertIn("publish: ${{ steps.version.outputs.publish }}", check)
         if sys.version_info < (3, 11):
             self.skipTest("the workflow's Python script uses tomllib")
@@ -31,7 +33,7 @@ class Publish(unittest.TestCase):
             (Path(d) / "pyproject.toml").write_text('[project]\nversion = "1.2.3"\n')
             for kind, ref, status, allowed in (("tag", "board-kit", 0, ""), ("tag", "V1.2.3", 0, ""),
                                                ("tag", "v1.2.4", 1, ""), ("tag", "v1.2.3", 0, "publish=true"),
-                                               ("branch", "main", 1, ""), ("branch", "v1.2.3", 0, "publish=true")):
+                                               ("branch", "main", 0, ""), ("branch", "v1.2.3", 0, "")):
                 with self.subTest(kind=kind, ref=ref):
                     out.write_text("")
                     env = dict(os.environ, GITHUB_REF_TYPE=kind, GITHUB_REF_NAME=ref, GITHUB_OUTPUT=str(out))
