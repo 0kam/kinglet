@@ -19,7 +19,9 @@ Stages (main environment for prep / analyze; an environment with pyserial for ru
   python mcu/board_pcm_test.py run [--port P]   # board outputs (resumable)
   python mcu/board_pcm_test.py analyze   # -> results/mcuboard_v1.json
   python mcu/board_pcm_test.py log --seconds 75 --log F   # UART log of the production firmware
-Files: DISTILL_ROOT/xs_pub_deploy/mcuboard_v1/{windows.npz, host.npz, board_<arm>.npz, board_run.log}
+Pass --deploy DIR to use a regional deployment, or --model FILE to select its uncompiled TFLite.
+Windows, host references and board captures live under DIR/mcuboard_v1. Regional analysis writes
+mcuboard_v1.json there as well. The default deployment is DISTILL_ROOT/xs_pub_deploy (Japan).
 """
 
 import argparse
@@ -34,13 +36,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from common.config import DATA_ROOT, DISTILL_ROOT, RELEASE_ASSETS, RESULTS  # noqa: E402
 
 DEPLOY = DISTILL_ROOT / "xs_pub_deploy"
-OUT = DEPLOY / "mcuboard_v1"
-TFLITE = DEPLOY / "kinglet-xs_pub-jp-int8.tflite"
 TRUNK_ONNX = RELEASE_ASSETS / "kinglet-xs-v0.3.2.onnx"  # released XS trunk (embedding from the int8 feature)
 PORT = "/dev/ttyUSB0"  # the board's USB serial (CH340) console
 ARMS = ("exact32k", "mcu31k")
 N_PARITY, STRIDE = 2048, 4  # 512 windows
-WIN, N_CLS, N_FEAT, N_MELS, N_FRAMES = 160_000, 318, 1280, 128, 501
+WIN, N_FEAT, N_MELS, N_FRAMES = 160_000, 1280, 128, 501
 N_MEL_DUMP = 8  # windows per arm whose int8 model input the board also dumps
 FIRE_THR = 0.1
 
@@ -53,21 +53,20 @@ def fnv1a(b: bytes) -> int:
 
 
 # ---------------------------------------------------------------------------------------- prep
-def host_models():
-    """(fp32 Deploy graph, int8 TFLite interpreter, mel fn) - the ptqpub_v1 graph and converter output."""
+def host_interpreter(model: Path):
     import tensorflow as tf
+
+    it = tf.lite.Interpreter(model_path=str(model))
+    it.allocate_tensors()
+    return it
+
+
+def host_mel(st):
     import torch
     import torchaudio
 
-    from mcu.export_int8 import Deploy
     from train.backbones import MEL, SR
 
-    st = torch.load(DEPLOY / "deploy_state.pt", map_location="cpu", weights_only=False)
-    deploy = Deploy(st["backbone"], len(st["W"]))
-    deploy.net.load_state_dict(st["net"])
-    deploy.head.weight.data = torch.from_numpy(st["W"])
-    deploy.head.bias.data = torch.from_numpy(st["b"])
-    deploy.eval()
     melspec = torchaudio.transforms.MelSpectrogram(sample_rate=SR, **MEL)
 
     def mel(pcm16: np.ndarray) -> np.ndarray:  # (n, 160000) int16 -> (n, 1, 128, 501) normalized log-mel
@@ -75,17 +74,40 @@ def host_models():
             x = torch.from_numpy(pcm16.astype(np.float32) / 32768.0)
             return ((torch.log(melspec(x) + 1e-6) - st["mel_mu"]) / st["mel_sd"]).unsqueeze(1).numpy()
 
-    it = tf.lite.Interpreter(model_path=str(TFLITE))
-    it.allocate_tensors()
-    return deploy, it, mel
+    return mel
+
+
+def find_model(deploy_dir: Path) -> Path:
+    models = sorted(p for p in deploy_dir.glob("kinglet-*-int8.tflite") if p.is_file())
+    if len(models) != 1:
+        raise ValueError(f"expected one uncompiled int8 model in {deploy_dir}, found {len(models)}; pass --model")
+    return models[0]
+
+
+def host_models(deploy_dir: Path = DEPLOY, model: Path | None = None):
+    """(fp32 Deploy graph, int8 TFLite interpreter, mel fn) - the ptqpub_v1 graph and converter output."""
+    import torch
+
+    from mcu.export_int8 import Deploy
+
+    st = torch.load(deploy_dir / "deploy_state.pt", map_location="cpu", weights_only=False)
+    it = host_interpreter(model or find_model(deploy_dir))
+    shape = it.get_signature_runner().get_output_details()["output_0"]["shape"].tolist()
+    if shape != [1, len(st["W"])]:
+        raise ValueError(f"probability shape {shape} disagrees with the {len(st['W'])}-class deploy state")
+    deploy = Deploy(st["backbone"], len(st["W"]))
+    deploy.net.load_state_dict(st["net"])
+    deploy.head.weight.data = torch.from_numpy(st["W"])
+    deploy.head.bias.data = torch.from_numpy(st["b"])
+    deploy.eval()
+    return deploy, it, host_mel(st)
 
 
 def tflite_run(it, q: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """int8 input (n, 1, 128, 501) -> (probs (n, 318) float, feature (n, 1280) int8)."""
+    """int8 input (n, 1, 128, 501) -> (probs (n, classes) float, feature (n, 1280) int8)."""
     i_d = it.get_input_details()[0]
-    outs = it.get_output_details()
-    p_d = next(d for d in outs if d["shape"][-1] == N_CLS)
-    f_d = next(d for d in outs if d["shape"][-1] == N_FEAT)
+    outs = it.get_signature_runner().get_output_details()
+    p_d, f_d = outs["output_0"], outs["output_1"]
     probs, feats = [], []
     for x in q:
         it.set_tensor(i_d["index"], x[None])
@@ -102,7 +124,7 @@ def quantize_input(it, m: np.ndarray) -> np.ndarray:
     return np.clip(np.round(m / s + z), -128, 127).astype(np.int8)
 
 
-def prep() -> None:
+def prep(deploy_dir: Path, model: Path) -> None:
     import pandas as pd
     import torch
     import torchaudio
@@ -110,6 +132,10 @@ def prep() -> None:
     from mcu.mcurate import EXTRA, MCU_SR, SR, extended
     from teacher.embed_perch import decode, windows
 
+    deploy, it, mel = host_models(deploy_dir, model)
+    outs = it.get_signature_runner().get_output_details()
+    n_classes = int(outs["output_0"]["shape"][-1])
+    f_s, f_z = outs["output_1"]["quantization"]
     man = pd.read_parquet(DATA_ROOT / "wabad/test.parquet")
     parity_rows = np.linspace(0, len(man) - 1, N_PARITY).astype(int)  # = export_int8.wabad_mels
     rows = parity_rows[::STRIDE]
@@ -121,14 +147,13 @@ def prep() -> None:
     to16 = lambda a: np.clip(np.round(a * 32768.0), -32768, 32767).astype(np.int16)  # noqa: E731
     pcm = {"exact32k": to16(x), "mcu31k": to16(r)}
     clip = {k: float((np.abs(v.astype(np.int32)) >= 32767).mean()) for k, v in pcm.items()}
-    OUT.mkdir(parents=True, exist_ok=True)
-    np.savez(OUT / "windows.npz", rows=rows, parity_idx=np.arange(0, N_PARITY, STRIDE),
+    out = deploy_dir / "mcuboard_v1"
+    out.mkdir(parents=True, exist_ok=True)
+    np.savez(out / "windows.npz", n_classes=n_classes, rows=rows, parity_idx=np.arange(0, N_PARITY, STRIDE),
              window_id=man["window_id"].iloc[rows].to_numpy(), neighbour=np.array(case), **pcm)
 
     from kinglet import embedding_from_feature
 
-    deploy, it, mel = host_models()
-    f_s, f_z = next(d for d in it.get_output_details() if d["shape"][-1] == N_FEAT)["quantization"]
     host = {}
     for arm in ARMS:
         m = mel(pcm[arm])
@@ -142,17 +167,22 @@ def prep() -> None:
                  f"{arm}_emb_fp32": embedding_from_feature(TRUNK_ONNX, torch.cat(f32).numpy()).astype(np.float32)}
         print(f"{arm}: host int8 vs fp32 top-1 agreement "
               f"{(p8.argmax(1) == host[f'{arm}_p_fp32'].argmax(1)).mean():.4f}", flush=True)
-    np.savez(OUT / "host.npz", feat_scale=f_s, feat_zp=f_z, **host)
+    np.savez(out / "host.npz", feat_scale=f_s, feat_zp=f_z, **host)
     print(f"prep: {len(rows)} windows, neighbour {pd.Series(case).value_counts().to_dict()}, "
-          f"clipped samples {clip} -> {OUT}")
+          f"clipped samples {clip} -> {out}")
 
 
 # ----------------------------------------------------------------------------------------- run
-def run(port: str, arms: list[str], limit: int) -> None:
+def run(out: Path, port: str, arms: list[str], limit: int) -> None:
     import serial
 
-    w = np.load(OUT / "windows.npz")
-    log = open(OUT / "board_run.log", "a")
+    w = np.load(out / "windows.npz")
+    if "n_classes" in w:
+        n_classes = int(w["n_classes"])
+    else:  # Older Japan windows predate n_classes. The prepared host output has the model's width.
+        with np.load(out / "host.npz") as host:
+            n_classes = host["exact32k_p_int8"].shape[1]
+    log = open(out / "board_run.log", "a")
     # opening the port resets the board; 15 s covers a 320 KB window at 921,600 baud (3.5 s) + inference
     ser = serial.Serial(port, 921600, timeout=15)
 
@@ -176,12 +206,14 @@ def run(port: str, arms: list[str], limit: int) -> None:
     if not wait_ready(30):  # no reset on open: a BIRD_PCM_TEST board then already waits for "PCM"
         print("no '[pcm] ready' after opening the port; assuming the test firmware is waiting", flush=True)
     for arm in arms:
-        dst = OUT / f"board_{arm}.npz"
+        dst = out / f"board_{arm}.npz"
         n = len(w[arm]) if limit <= 0 else min(limit, len(w[arm]))
         if dst.exists():
             res = dict(np.load(dst))
+            if res["probs"].shape != (len(w[arm]), n_classes):
+                raise ValueError(f"{dst}: probability shape {res['probs'].shape} disagrees with the prepared windows")
         else:
-            res = {"probs": np.zeros((len(w[arm]), N_CLS), np.float32),
+            res = {"probs": np.zeros((len(w[arm]), n_classes), np.float32),
                    "feat": np.zeros((len(w[arm]), N_FEAT), np.int8),
                    "mel": np.zeros((N_MEL_DUMP, N_MELS, N_FRAMES), np.int8),
                    "cycles": np.zeros((len(w[arm]), 2), np.int64),
@@ -216,7 +248,10 @@ def run(port: str, arms: list[str], limit: int) -> None:
                 mel_hex = line() if mode == b"1" else ""
                 ok = int(f[3], 16) == h and probs_hex.startswith("[probs] ") and emb_hex.startswith("[emb] ")
                 if ok:
-                    res["probs"][i] = np.frombuffer(bytes.fromhex(probs_hex[8:]), ">f4")
+                    probs = np.frombuffer(bytes.fromhex(probs_hex[8:]), ">f4")
+                    if len(probs) != n_classes:
+                        raise ValueError(f"board returned {len(probs)} probabilities, expected {n_classes}")
+                    res["probs"][i] = probs
                     res["feat"][i] = np.frombuffer(bytes.fromhex(emb_hex[6:]), np.int8)
                     res["cycles"][i] = int(f[5]), int(f[7])
                     if mode == b"1":
@@ -234,6 +269,8 @@ def run(port: str, arms: list[str], limit: int) -> None:
                 print(f"{arm}: {k}/{n} windows, {el:.0f} s, resends {int(res['resends'].sum())}", flush=True)
         np.savez(dst, **res)
     ser.close()
+    log.close()
+    w.close()
 
 
 def uart_log(port: str, seconds: float, dst: Path) -> None:
@@ -310,20 +347,21 @@ def retrieval_queries(queries: dict, rows: np.ndarray) -> dict:
     return out
 
 
-def analyze() -> None:
+def analyze(deploy_dir: Path, model: Path) -> None:
     import pandas as pd
 
-    w, host = np.load(OUT / "windows.npz"), np.load(OUT / "host.npz")
+    out = deploy_dir / "mcuboard_v1"
+    w, host = np.load(out / "windows.npz"), np.load(out / "host.npz")
     from kinglet import embedding_from_feature
 
     f_s, f_z = float(host["feat_scale"]), int(host["feat_zp"])
-    res = {"run": "mcuboard_v1", "model": TFLITE.name, "firmware": "bird_pdm BIRD_PCM_TEST=1",
+    res = {"run": "mcuboard_v1", "model": model.name, "firmware": "bird_pdm BIRD_PCM_TEST=1",
            "windows": "every 4th of the 2,048 ptqpub_v1 WABAD parity windows",
            "neighbour_share_mcu31k": pd.Series(w["neighbour"]).value_counts(normalize=True).round(4).to_dict()}
 
     # bug check 1: the selected windows are the ptqpub_v1 parity windows (stored fp32 reference probs,
     # computed from fp16 log-mels of the float audio) and the stored WABAD embeddings (float audio)
-    par = np.load(DEPLOY / "parity.npz")["ref"][w["parity_idx"]]
+    par = np.load(deploy_dir / "parity.npz")["ref"][w["parity_idx"]]
     from evaluate.embeddings.probe_wabad_emb import load_emb
 
     ids = pd.read_parquet(DATA_ROOT / "wabad/test.parquet")["window_id"].tolist()
@@ -337,7 +375,7 @@ def analyze() -> None:
     # as float audio (as the stored embeddings were made) vs int16 audio (as the board receives them)
     from teacher.embed_perch import decode, windows
 
-    _, it, mel = host_models()
+    _, it, mel = host_models(deploy_dir, model)
     k = 32
     xf = np.stack([windows(decode(p, 0), 5.0)[1][0] for p in
                    pd.read_parquet(DATA_ROOT / "wabad/test.parquet")["path"].iloc[w["rows"][:k]]])
@@ -351,9 +389,9 @@ def analyze() -> None:
 
     queries = {}
     for arm in ARMS:
-        if not (OUT / f"board_{arm}.npz").exists():
+        if not (out / f"board_{arm}.npz").exists():
             continue
-        b = np.load(OUT / f"board_{arm}.npz")
+        b = np.load(out / f"board_{arm}.npz")
         done = b["done"]
         n = int(done.sum())
         if n == 0:
@@ -401,7 +439,7 @@ def analyze() -> None:
         if q:
             res[arm]["retrieval_k1_query"] = retrieval_queries(q, queries[f"{arm}_board"][1])
             print(arm, res[arm]["retrieval_k1_query"], flush=True)
-    dst = RESULTS / "mcuboard_v1.json"
+    dst = (RESULTS if deploy_dir.resolve() == DEPLOY.resolve() else out) / "mcuboard_v1.json"
     dst.write_text(json.dumps(res, indent=1))
     print(f"-> {dst}")
 
@@ -409,20 +447,29 @@ def analyze() -> None:
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("stage", choices=["prep", "run", "analyze", "log"])
+    ap.add_argument("--deploy", type=Path, help="deployment folder (default: --model's folder or the Japan deployment)")
+    ap.add_argument("--model", type=Path, help="uncompiled int8 TFLite (default: kinglet-*-int8.tflite in --deploy)")
     ap.add_argument("--port", default=PORT)
     ap.add_argument("--arms", nargs="+", default=list(ARMS), choices=ARMS)
     ap.add_argument("--limit", type=int, default=0, help="run: only the first N windows per arm (smoke test)")
     ap.add_argument("--seconds", type=float, default=75.0, help="log: how long to record")
-    ap.add_argument("--log", type=Path, default=OUT / "fw_prod_uart_after.log", help="log: output file")
+    ap.add_argument("--log", type=Path, help="log: output file")
     args = ap.parse_args()
-    if args.stage == "prep":
-        prep()
-    elif args.stage == "run":
-        run(args.port, args.arms, args.limit)
+    deploy_dir = args.deploy or (args.model.parent if args.model else DEPLOY)
+    out = deploy_dir / "mcuboard_v1"
+    if args.stage == "run":
+        run(out, args.port, args.arms, args.limit)
     elif args.stage == "log":
-        uart_log(args.port, args.seconds, args.log)
+        uart_log(args.port, args.seconds, args.log or out / "fw_prod_uart_after.log")
     else:
-        analyze()
+        try:
+            model = args.model or find_model(deploy_dir)
+        except ValueError as e:
+            ap.error(str(e))
+        if args.stage == "prep":
+            prep(deploy_dir, model)
+        else:
+            analyze(deploy_dir, model)
 
 
 if __name__ == "__main__":

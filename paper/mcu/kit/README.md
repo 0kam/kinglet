@@ -13,9 +13,15 @@ This folder holds ready-made programs (*firmware*) for both boards. Nothing has 
 firmware onto a board is called *flashing*. To build the firmware yourself, or to see how any of it works, read
 `paper/mcu/BUILD.md` in the Kinglet repository (https://github.com/0kam/kinglet).
 
+[English guide](https://0kam.github.io/kinglet/board-kit/) · [日本語の手順](https://0kam.github.io/kinglet/ja/board-kit/)
+
+Keep each kit in its own folder. Use the Grove image and model from the same ZIP.
+If you already run Kinglet on the XIAO, leave its USB-C port unplugged and flash only the Grove
+board in step 2. After a failed transfer, reset the Grove and rerun `python flash_board.py` with both files.
+
 Read the five steps in order. A statement marked **[not verified]** was not tried by the author.
 
-The model knows 317 bird species of Japan. Any other sound falls into one class called `other`.
+{species_summary} Any other sound falls into one class called `other`.
 
 The board records all sound around it, voices included. Tell the people nearby, and follow the rules of the
 place where you use it.
@@ -26,7 +32,7 @@ place where you use it.
 |---|---|
 | `README.md`, `assembled.jpg` | this guide and its photograph |
 | `flash_board.py` | flashes the larger board (step 2) |
-| `grove_kinglet_xs.img`, `kinglet-xs_pub-jp-int8_vela.tflite` | firmware and model for the larger board |
+| `grove_kinglet_xs.img`, `{model_filename}` | firmware and model for the larger board |
 | `xiao_kinglet.uf2`, `xiao_kinglet_dfu.zip` | firmware for the smaller board, in two forms |
 | `xmodem_send.py`, `requirements.txt` | the board maker's flashing program, used by `flash_board.py` |
 | `app/` | the web page (step 4) |
@@ -166,8 +172,8 @@ folder holds one set of files per 61 minutes (720 windows):
 | `D0000.CSV` | one row per species found with probability 0.1 or more: window, species code, probability, time |
 | `F0000.BIN` | one record per window: its embedding, stored as 8-bit numbers, and its time |
 
-**A first check.** Open `D0000.CSV` in a spreadsheet. The column `code` holds eBird species codes;
-`app/names.json` gives the Japanese, English and scientific name of each. The column `unix_ms` is the time in
+**A first check.** Open `D0000.CSV` in a spreadsheet. The column `code` holds {card_codes};
+`app/names.json` gives the Japanese, English and scientific {names}. The column `unix_ms` is the time in
 milliseconds since 1970 (UTC); it is 0 for windows before the clock was set. Then listen to the audio at the
 time of a row and judge for yourself.
 
@@ -194,7 +200,7 @@ rate, audio = boardlog.read_wav("/media/card/KL0000/A0000.WAV")
 ```
 
 `emb` holds one embedding per window: 1,536 numbers. It is close to what Kinglet XS gives on a computer for the
-same input (mean cosine similarity 0.990 in a test of 512 windows), not equal to it.
+same input (mean cosine similarity 0.990 in a test of 512 windows{test_kit}), not equal to it.
 `log["scale"]` and `log["zero_point"]` turn the stored 8-bit numbers back into ordinary numbers; pass them on
 as shown.
 
@@ -222,5 +228,5 @@ not tested for surveys.
 
 ## Licences
 
-The firmware files contain third-party code; `NOTICE` lists it. Kinglet's own code and models are under the
-Apache License 2.0.
+The firmware files contain third-party code; `NOTICE` lists it. Kinglet's own code and {licensed_model}s are under the
+Apache License 2.0.{list_terms}

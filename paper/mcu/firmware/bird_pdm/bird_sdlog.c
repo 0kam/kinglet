@@ -12,6 +12,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 #include "WE2_device.h"
@@ -76,8 +77,9 @@ static FIL f_wav;
 static wav_header_t wav;
 #endif
 static bird_log_header_t hdr;
+_Static_assert(sizeof(BIRD_MODEL_ID) <= sizeof(hdr.model), "model ID too long for the card header");
 static bird_log_record_t rec;
-static char line[64];
+static char line[160];
 static char dir[8];
 static bool active = false, files_open = false;
 static uint32_t cpu_hz_, n_in_file = 0;
@@ -326,9 +328,13 @@ void bird_sdlog_window(uint32_t window, uint32_t first_xfer, uint64_t unix_ms, c
         if (probs[c] < BIRD_LOG_CSV_MIN_PROB)
             continue;
         const int milli = (int)(probs[c] * 1000.0f + 0.5f); /* xprintf has no %f */
-        xsprintf(line, "%u,%u,%d,%s,%d.%03d,%s\n", (unsigned)window, (unsigned)first_xfer, c,
-                 bird_codes[c], milli / 1000, milli % 1000, ms);
-        if ((r = write_all(&f_csv, line, strlen(line))) != FR_OK) {
+        const int n = snprintf(line, sizeof(line), "%u,%u,%d,%s,%d.%03d,%s\n", (unsigned)window,
+                               (unsigned)first_xfer, c, bird_codes[c], milli / 1000, milli % 1000, ms);
+        if (n < 0 || (size_t)n >= sizeof(line)) {
+            fail("format CSV", FR_INVALID_PARAMETER);
+            return;
+        }
+        if ((r = write_all(&f_csv, line, n)) != FR_OK) {
             fail("write CSV", r);
             return;
         }

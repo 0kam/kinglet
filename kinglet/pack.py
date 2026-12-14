@@ -29,8 +29,9 @@ import csv
 import json
 import urllib.parse
 import urllib.request
+from functools import cache
 from importlib import resources
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 import numpy as np
 
@@ -80,15 +81,25 @@ def read_species_csv(path: str | Path) -> list[dict]:
     return rows
 
 
-def species_rows(species: list[dict], lab_idx: dict[str, int]) -> tuple[list[dict], np.ndarray, list, list]:
+@cache
+def _taxonomy_synonyms() -> dict[str, str]:
+    rows = read_species_csv(Path(__file__).with_name("taxonomy-synonyms.csv"))
+    return {r["scientific_name"]: r["class_name"] for r in rows}
+
+
+def species_rows(species: list[dict], lab_idx: dict[str, int], *,
+                 keep_duplicate_classes: bool = False) -> tuple[list[dict], np.ndarray, list, list]:
     """(rows, vocabulary index of each row, unmatched codes, codes dropped as duplicates) for a species list from
     a CSV or from Python: values stripped of spaces, ebird_code defaulting to the scientific name, vocab_index
-    pinning the vocabulary row exactly (-1: a species the vocabulary lacks), else scientific_name matched exactly
-    (synonyms become dead rows, listed as unmatched). A row naming the same class as an earlier row is kept
-    once: it would be reported twice and take two top-k places."""
+    pinning the vocabulary row exactly (-1: a species the vocabulary lacks), else scientific_name matched
+    directly or through the packaged taxonomy synonyms. In the latter case class_name records the model label.
+    A row naming the same class as an earlier row is kept
+    once: it would be reported twice and take two top-k places. keep_duplicate_classes preserves the
+    original rows when rebuilding a pack that predates this rule."""
     rows, vidx, unmatched, dups, seen = [], [], [], [], set()
     for r in species:
         r = {k: v.strip() if isinstance(v, str) else v for k, v in r.items()}
+        r.pop("class_name", None)  # a previous build's output CSV may be used as the input list
         vi = r.get("vocab_index")
         if not r.get("scientific_name") and vi in (None, ""):
             if not r.get("ebird_code"):
@@ -100,10 +111,15 @@ def species_rows(species: list[dict], lab_idx: dict[str, int]) -> tuple[list[dic
             i = int(vi) if vi not in (None, "") else lab_idx.get(r["scientific_name"], -1)
         except ValueError:
             raise ValueError(f"vocab_index {vi!r} of {code} is not a whole number") from None
+        if i < 0 and vi in (None, ""):
+            class_name = _taxonomy_synonyms().get(r["scientific_name"])
+            if class_name in lab_idx:
+                r["class_name"] = class_name
+                i = lab_idx[class_name]
         if not -1 <= i < len(lab_idx):
             raise ValueError(f"vocab_index {i} of {code} is outside the vocabulary "
                              f"(0 to {len(lab_idx) - 1}, or -1 for a species it lacks)")
-        if i >= 0 and i in seen:
+        if i >= 0 and i in seen and not keep_duplicate_classes:
             dups.append(code)
             continue
         seen.add(i)
@@ -122,8 +138,8 @@ def _ebird_get(path: str, key: str):
 
 def fetch_region_species(region: str, key: str) -> list[dict]:
     """eBird species list of a region (US-CA, CR, AU-NSW, ...) as ebird_code + scientific_name rows.
-    Names come from the current eBird taxonomy; the Perch vocabulary is older, so renamed or split
-    species become dead rows (listed in the build report). Non-species taxa (spuhs, hybrids, forms)
+    Names come from the current eBird taxonomy. Folding resolves documented renames to Perch classes
+    and lists species without a match in the build report. Non-species taxa (spuhs, hybrids, forms)
     are dropped; codes the taxonomy does not resolve are kept with an empty name (dead rows too)."""
     codes = _ebird_get(f"product/spplist/{urllib.parse.quote(region)}", key)
     tax = {}
@@ -149,12 +165,17 @@ def build_pack(headpack: str | Path, species: list[dict] | None, out: str | Path
 def fold(headpack: str | Path, species: list[dict] | None = None,
          groups: dict[str, list[str]] | None = None,
          group_thresholds: dict[str, float | None] | None = None,
-         ridge_lambda: float = RIDGE_LAMBDA, compact: bool = False) -> tuple[dict, dict]:
+         ridge_lambda: float = RIDGE_LAMBDA, compact: bool = False, *,
+         keep_duplicate_classes: bool = False) -> tuple[dict, dict]:
     """(pack fields, build report): the pack build_pack writes, in memory. species=None: every vocabulary
     class outside the sound groups, labelled by its name."""
     with np.load(headpack, allow_pickle=False) as hp:
         W, b, labels = hp["W"], hp["b"].astype(np.float32), hp["labels"]  # W stays fp16 in an exact pack
         hp_meta = json.loads(str(hp["meta"]))
+        # Training-host paths are private and play no part in folding a regional pack.
+        ckpt = hp_meta.get("ckpt")
+        if isinstance(ckpt, str) and (ckpt.startswith("/") or PureWindowsPath(ckpt).is_absolute()):
+            del hp_meta["ckpt"]
         calib = (hp["calib_h"], hp["calib_is_holdout"]) if compact else None
     lab_idx = {str(n): i for i, n in enumerate(labels)}
     if groups is None:
@@ -167,7 +188,11 @@ def fold(headpack: str | Path, species: list[dict] | None = None,
         species = [{"ebird_code": n, "scientific_name": n, "vocab_index": i}
                    for n, i in lab_idx.items() if n not in in_group]
 
-    species, vidx, unmatched, dups = species_rows(species, lab_idx)
+    species, vidx, unmatched, dups = species_rows(species, lab_idx, keep_duplicate_classes=keep_duplicate_classes)
+    matches = [{k: r[k] for k in ("ebird_code", "scientific_name", "class_name")}
+               for r in species if "class_name" in r]
+    # Keep packs without taxonomy matches (including JP) byte-identical to previous releases.
+    taxonomy = {"taxonomy_matches": matches} if matches else {}
     assert len(set(members)) == len(members), "a class may belong to one group only"
     midx = np.array([lab_idx[m] for m in members], dtype=int)  # shipped groups always resolve; {} = no group rows
     overlap = set(vidx[vidx >= 0]) & set(midx)
@@ -187,7 +212,7 @@ def fold(headpack: str | Path, species: list[dict] | None = None,
               "groups": json.dumps(groups), "group_thresholds": json.dumps(group_thresholds)}
     if not compact:
         report = {"exact": True, "n_species": n_sp, "unmatched": unmatched, "duplicates": dups,
-                  "n_group_rows": len(midx)}
+                  "n_group_rows": len(midx), **taxonomy}
         return dict(W=np.vstack([W, np.zeros((1, W.shape[1]), W.dtype)]),
                     b=np.append(b, DEAD_BIAS).astype(np.float32),
                     cols=np.concatenate([np.where(vidx >= 0, vidx, len(labels)), midx]),
@@ -230,6 +255,7 @@ def fold(headpack: str | Path, species: list[dict] | None = None,
         "holdout_windows": int(is_ho.sum()),
         "prob_err_mean": float(np.abs(pp - pe).mean()), "prob_err_max": float(np.abs(pp - pe).max()),
         "fire@0.1_disagree": float((fire_pack != fire_full).mean()),
+        **taxonomy,
     }
 
     return dict(W=Wp, b=bp, meta=json.dumps({"headpack_meta": hp_meta, "ridge_lambda": ridge_lambda} | report),

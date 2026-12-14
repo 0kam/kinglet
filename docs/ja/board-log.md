@@ -33,8 +33,8 @@ window,first_xfer,class,code,prob,unix_ms
 ```
 
 `window` はフォルダー全体の区間の通し番号です。`first_xfer` は、その区間の最初の音声転送の番号です。
-`class` はモデルが種に付けた番号です。`code` は eBird が種ごとに付けた短いコードです。
-各コードに対応する和名、英名、学名は、キットの `app/names.json` にあります。
+`class` はモデルが種に付けた番号です。`code` は種を識別するコードです。日本用キットでは eBird の種コード（たとえばキクイタダキは `goldcr1`）、GBIF の地域別サンプルでは `k` で始まる Kinglet の短い ID が入ります。
+キットの `app/names.json` でコードを引くと、学名と、登録されていれば和名や英名が分かります。
 `prob` はスコアの列です。スコアは、その種や音グループが聞こえる可能性をモデルが 0 から 1 の値で表したものです。
 ボードは**区間の終わり**に時計を読みます。`unix_ms` は、1970 年 1 月 1 日 0 時（協定世界時、UTC）からその時刻までのミリ秒数です。
 時計を合わせる前など、時刻を読めなかった区間の値は 0 です。
@@ -191,7 +191,7 @@ matches = np.argsort(-similarity)[:3] + 1
 print(log["window"][matches])
 ```
 
-キットの ZIP ファイルは、[リリースのページ](https://github.com/0kam/kinglet/releases)の **Board kit** にあります。
+[地域別のキット一覧](board-kit.md#region-kits)から、カードに書き込んだときと同じキットを選び、その種名表を使ってください。
 ファームウェア（ボードで動くプログラム）とその作り方は [`paper/mcu`](https://github.com/0kam/kinglet/tree/main/paper/mcu) にあります。
 
 **次へ：** [埋め込みで探す](embeddings.md)

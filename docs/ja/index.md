@@ -20,6 +20,7 @@ Kinglet は、野外で録った音から鳥の種やそのほかの音を見つ
 - [見本に似た音を探す](embeddings.md)
 - [Perch-Hoplite で Kinglet を使い、録音を検索してラベルを付ける](perch-hoplite.md)
 - [小さなボードで Kinglet を試す](microcontroller.md)
+- [39 地域からボードキットを選ぶ](board-kit.md#region-kits)
 - [ボードがカードに書き込んだ内容を読む](board-log.md)
 - [Python から Kinglet を使う](python-api.md)
 

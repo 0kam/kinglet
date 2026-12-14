@@ -1,5 +1,15 @@
 # Changelog
 
+## Regional board kits (board-regions-v1)
+
+- [Choose from 38 regional samples](https://0kam.github.io/kinglet/board-kit/#region-kits)
+  alongside the separate Japan kit. Each ZIP pairs a Grove image with its Kinglet XS model.
+- The board page recognizes the regional IDs. Each sample includes its own display names,
+  species list, source credits and an offline copy of the page.
+- [Build a custom kit](https://0kam.github.io/kinglet/board-region/) from the tagged source
+  and the published board inputs. The source includes a table of 78 scientific-name changes.
+- The Python package on PyPI stays at 0.5.0.
+
 ## 0.5.0 (2026-12-11)
 
 The models are unchanged (release v0.4.0 files); the numbers they give are unchanged.

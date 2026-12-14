@@ -1,0 +1,19 @@
+The regional species list is derived from Imani et al. (2026), EOD – eBird Observation Dataset,
+Cornell Lab of Ornithology, https://doi.org/10.15468/aomfnb, accessed via GBIF.org on 14 December 2026.
+Records through 2025 were grouped by region and original scientific name. The names were capitalized,
+sorted and assigned Kinglet IDs. Each ID is k followed by the first 10 lowercase hexadecimal digits of
+the SHA-256 hash of the exact UTF-8 scientific name in species.csv. The list supplies the species code
+table in the Grove image and determines the regional model outputs. The list is licensed under
+CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+
+The regional display table (app/names.json) matches common names to the list by scientific name.
+Japanese names are adapted from Kinglet names-v1 (https://github.com/0kam/kinglet/releases/tag/names-v1),
+based on BirdNET+ Taxonomy v0.5-Nov2026 (https://birdnet.cornell.edu/taxonomy). The regional adaptation
+is shared under CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/).
+English names come from Kinglet's names_en.csv.gz. Sources include the IOC World Bird List v15.2,
+F. Gill, D. Donsker and P. Rasmussen (eds.), https://doi.org/10.14344/IOC.ML.15.2,
+CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/), and Wikidata (CC0).
+
+The class_name column in species.csv identifies Perch 2.0 labels for renamed species.
+Kinglet matched names in BirdNET+ Taxonomy v0.5-Nov2026 to the model vocabulary by shared
+codes. This name mapping is shared under CC BY-SA 4.0, as credited above.

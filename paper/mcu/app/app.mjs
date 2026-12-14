@@ -86,6 +86,7 @@ const writeUUID = "6e400002-b5a3-f393-e0a9-e50e24dcca9e";
 const notifyUUID = "6e400003-b5a3-f393-e0a9-e50e24dcca9e";
 const windows = [];
 let names = {};
+let demoCodes = null;
 let board = {};
 let demo = null;
 let connection = null;
@@ -111,7 +112,7 @@ function renderControls() {
   $("live-state").textContent = t(connected ? "connected" : connection ? "connecting" : "notConnected");
   $("setup-link").hidden = connected;
   $("demo").textContent = t(demo ? "demoStop" : "demoStart");
-  $("demo").disabled = connected;
+  $("demo").disabled = connected || demoCodes === null;
   $("demo-note").hidden = !demo;
 }
 
@@ -194,7 +195,7 @@ $("demo").onclick = () => {
     const feed = receiver(source);
     let window = 0;
     const step = () => {
-      const bytes = encoder.encode(demoLines(window++, Date.now()));
+      const bytes = encoder.encode(demoLines(window++, Date.now(), demoCodes));
       for (let i = 0; i < bytes.length; i += 20) feed(bytes.subarray(i, i + 20));
     };
     source.timer = setInterval(step, 5120);
@@ -325,4 +326,7 @@ addEventListener("hashchange", showView);
 showView();
 renderLanguage();
 names = await fetch("names.json").then((response) => response.json()).catch(() => ({}));
+// Pick demo birds only after loading this kit's names. Offline regional kits have no Japan codes.
+demoCodes = names.narfly2 ? [] : Object.keys(names).filter((id) => names[id].en && names[id].ja).slice(0, 4);
+renderControls();
 renderWindows();

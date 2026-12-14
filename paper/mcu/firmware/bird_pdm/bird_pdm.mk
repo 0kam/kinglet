@@ -10,6 +10,10 @@ APPL_DEFINES += -DETHOSU_LOG_SEVERITY=ETHOSU_LOG_WARN
 APPL_DEFINES += -DMODEL_ETHOSU55
 APPL_DEFINES += -DIP_xdma
 APPL_DEFINES += -DDBG_MORE
+# The microSD header identifies the model whose class indices appear in the detections CSV.
+ifneq ($(BIRD_MODEL_ID),)
+APPL_DEFINES += -DBIRD_MODEL_ID=\"$(BIRD_MODEL_ID)\"
+endif
 # `make BIRD_PCM_TEST=1`: host PCM test mode (bird_pdm.c), not for deployment
 ifeq ($(BIRD_PCM_TEST),1)
 APPL_DEFINES += -DBIRD_PCM_TEST=1

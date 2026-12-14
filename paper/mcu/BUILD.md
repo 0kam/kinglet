@@ -3,8 +3,8 @@
 This folder holds everything behind section 3.7, Fig. 4 and Table S6 / Appendix S5: the int8 export of
 Kinglet XS, the Vela compilation for the Ethos-U55, the firmware (a scenario app of the vendor SDK), the board
 agreement test and the power measurement. Paths in capitals (`DISTILL_ROOT`, `DATA_ROOT`, `RELEASE_ASSETS`) are
-the locations set in `paper/config.yaml` (see `paper/common/config.py`). All deployment files are written to
-`DISTILL_ROOT/xs_pub_deploy/`.
+the locations set by environment variables or in `paper/config.yaml` (see `paper/common/config.py`).
+The default Japan deployment folder is `DISTILL_ROOT/xs_pub_deploy/`.
 
 Facts marked **[log]** were checked against the scripts and logs of the run (conversion log, Vela log and
 summary, flashing log, UART log of the board, power logs); facts marked **[not verified]** come from the vendor
@@ -13,6 +13,7 @@ documentation or were not recorded in a log.
 | File | Role |
 |---|---|
 | `export_int8.py` | compact output layer, deploy graph, calibration / parity windows, int8 TFLite conversion |
+| `build_region.py` | regional model, generated assets, signed audio-logging firmware and host checks (section 5.1) |
 | `gen_mel_assets.py` | firmware constants `firmware/bird_pdm/mel_assets.{h,c}` (mel filterbank, normalisation, input quantisation, class codes, golden reference) |
 | `firmware/bird_pdm/` | the scenario app (16 files; the microSD log is section 9, the link to a XIAO section 10) |
 | `xiao/` | firmware for a XIAO nRF52840 in the board's socket: clock and Bluetooth (section 10) |
@@ -39,9 +40,8 @@ layer bundle `headpack_focal.npz` lies next to it (`evaluate/species_lists/expor
 
 ```bash
 python mcu/export_int8.py --stage pack      # pack_jp_focal.npz: 317 species + ridge "other" row, no sound groups
-python mcu/export_int8.py --stage prep      # deploy_state.pt, calib.npz (512 focal validation windows),
-                                            # parity.npz (2,048 WABAD windows + fp32 reference)
-<converter env>/bin/python mcu/export_int8.py --stage convert   # kinglet-xs_pub-jp-int8.tflite, parity_results.json
+python mcu/export_int8.py --stage prep --make-parity   # deploy state, historical calibration and WABAD reference
+<converter env>/bin/python mcu/export_int8.py --stage convert --parity "$DISTILL_ROOT/xs_pub_deploy/parity.npz"
 ```
 
 - The species without a Perch 2.0 class (bias -1e9) is clamped to a finite logit below the observed floor before
@@ -51,6 +51,56 @@ python mcu/export_int8.py --stage prep      # deploy_state.pt, calib.npz (512 fo
   input int8 (1, 1, 128, 501), scale 0.023585379123687744, zero point -33.
   Parity on the 2,048 WABAD windows: top-1 agreement 0.9946, window detection (p > 0.1) disagreement 0.0083.
 - `--stage pack` reproduces the deployed `pack_jp_focal.npz` bit for bit (checked).
+
+### Calibration and recording credits
+
+The shipped Japan model used 512 windows from the validation split. The [deployed window list](calib_deployed_windows.csv)
+gives their original order, recording IDs, source URLs and five-second start offsets. Use the source archive member
+where given. Follow the recording-specific terms in that list when obtaining a recording. Thirteen BirdSet XCL
+windows have an empty recordist field in the available manifests. The deployed window file is kept out of the
+reader inputs. To reconstruct its mels from the aligned training parts, run the original `--stage prep` **without**
+`--calib` or `--calib-licences` into a separate output directory containing the Japan pack. To verify every selected
+row and regenerate the CSV, run this from the repository root:
+
+```bash
+python paper/mcu/calibration.py --ckpt "$DISTILL_ROOT/g2xcl_v1/mobilenetv4_conv_small_full/best.pt" \
+    --calib "$DISTILL_ROOT/xs_pub_deploy/calib.npz" --csv calib_deployed_windows.csv
+```
+
+The licence-filtered prep needs `DISTILL_ROOT` for the aligned teacher indices and mel arrays,
+`DATA_ROOT` for the three validation manifests, `AUDIO_ROOT` for the Japanese per-recording metadata,
+and `DOWNLOADS` for the BirdSet XCM/XCL metadata. The paper's data preparation and training layout
+is described in [paper/README.md](../README.md). On the same pack/prep commands, add
+`--calib-licences cc0,cc-by` to **prep** to request 512 distinct, attributed validation rows. It first
+tries eight parts with 64 rows each, then spreads the selection over more parts. It stops if the
+entire eligible pool is too small. The available manifests yielded only 384 windows (220 CC BY 4.0,
+164 CC0 1.0) from 115 recordings across 57 parts. The largest part had 30. To reproduce the smaller
+candidate explicitly, pass `--calib-licences cc0,cc-by --calib-count 384`. This selects every eligible row
+once in part/row order and writes `calib.npz` and `calib_ATTRIBUTION.csv` together.
+
+Both calibrations were compared on the same 2,048 WABAD windows with 16 converter threads. Japan used
+the deployed clamp (`-33.50804901123047`) in both runs. Germany's usual calibration-dependent clamp
+changed from `-31.719532012939453` to `-30.70675277709961`. Top-1 includes `other`. The fire tests use
+species probabilities strictly above 0.1 and exclude `other`.
+
+| Build report field | Japan, original 512 | Japan, CC 384 | Germany, original 512 | Germany, CC 384 |
+|---|---:|---:|---:|---:|
+| `tflite_mb` | 3.33 | 3.33 | 3.70 | 3.70 |
+| `n_parity_windows` | 2,048 | 2,048 | 2,048 | 2,048 |
+| `top1_agreement` | 0.9946 | 0.9961 | 0.9780 | 0.9746 |
+| `mean_abs_dprob` | 0.000052 | 0.000054 | 0.000075 | 0.000078 |
+| `max_abs_dprob` | 0.2129 | 0.1583 | 0.1801 | 0.1968 |
+| `fire_flag_disagree` | 0.000031 | 0.000028 | 0.000064 | 0.000066 |
+| `window_fire_disagree` | 0.0083 | 0.0078 | 0.0210 | 0.0210 |
+| Vela SRAM (bytes) | 653,120 | 653,120 | 653,120 | 653,120 |
+| Vela model (bytes) | 2,799,984 | 2,799,984 | 3,114,448 | 3,114,448 |
+
+Comparing the two int8 models directly, Japan agreed on top-1 in 2,041/2,048 windows. It changed
+24/649,216 species flags and the any-species decision in 21/2,048 windows. Germany agreed on top-1
+in 2,003/2,048 windows, changed 91/1,224,704 species flags and changed the any-species decision in
+46/2,048 windows. Relative to fp32, the smaller calibration gained three top-1 matches in Japan and
+lost seven in Germany. It did not match or improve all parity measures in both regions. These are
+host comparisons of quantization fidelity. Field accuracy and board operation of the candidate remain untested.
 
 ## 3. Vela (Ethos-U55-64)
 
@@ -122,6 +172,68 @@ python xmodem/xmodem_send.py --port=<board serial port> --baudrate=921600 --prot
   device 0.804, max |dp| 0.019), log-mel 108 ms and NPU + CPU 365 ms per window at 400 MHz, a new window every
   5.12 s (25 DMA transfers of 6,400 samples), no overruns.
 
+### 5.1. Another species list
+
+From the repository root, run this with the main Python of section 1. Put `kinglet-xs_pub.pt`,
+`headpack_focal.npz` (both Apache-2.0) and `calib.npz` (CC BY 4.0, with `calib_ATTRIBUTION.csv`)
+together in the directory passed to `--inputs`. The optional fourth input, `parity.npz`, is made locally
+from [WABAD v3](https://zenodo.org/records/17293588). With this file the build compares the int8 scores
+on its 2,048 mel windows against fresh fp32 scores for the regional list. With three inputs the build
+prints a message and records `"parity": null` in `report.json`. See the
+[regional build guide](../../docs/en/board-region.md#optional-score-comparison-with-wabad) for the full recipe,
+including how to prepare the WABAD manifest from the site archives. The lower-level export stages also
+accept the historical paper layout under `DISTILL_ROOT`.
+Put Arm GNU 13.2.Rel1 on `PATH`. Use a **disposable, writable copy** of the patched SDK of section 5. The build
+replaces its `bird_pdm` scenario, runs a clean `BIRD_SD_AUDIO=1` kit build, and runs its case-1 signer.
+Create the converter once on x86-64 Linux with `uv venv --python 3.12 convert_env` and
+`uv pip sync --python convert_env/bin/python paper/mcu/requirements-convert.txt`.
+
+```bash
+python paper/mcu/build_region.py --species ebird_GB.csv --name gb --sdk /path/to/sdk-copy \
+    --converter-python /path/to/convert_env/bin/python --inputs /path/to/inputs_v1 --out /path/to/builds/gb
+```
+
+The CSV needs unique `ebird_code` values and a `scientific_name` column. Rows without a vocabulary match
+remain in the model with a clamped logit. To reproduce the deployed Japan model on the build host, use the original calibration
+(`--calib "$DISTILL_ROOT/xs_pub_deploy/calib.npz"`), omit `--species` and use
+`--name jp --dead-logit -33.50804901123047` with `OMP_NUM_THREADS=16 MKL_NUM_THREADS=16`.
+This preserves the paper's pinned vocabulary rows, archive format, measured dead-row bias and CPU
+calibration threading. For a new region the build measures its clamp from the calibration windows.
+The output contains the signed `output.img`, the
+`*_vela.tflite` model for address `0xB7B000`, the Vela CSV, generated C assets, a per-row `species.csv`,
+the comparison when requested, and `report.json`. The build checks the model against the space below the SDK's boot-indicator
+sector at `0xFFF000` (4,734,976 bytes available). For the arena check and reported margin, it adds an estimated
+TFLite Micro overhead of `4756 + 9 * (classes - 318)` bytes to Vela SRAM. The 318-class Japan build used
+4,756 bytes above Vela SRAM. The 9 bytes per class account for int8 logits, dequantized float logits and
+float softmax output. Actual arena usage and the boot-time golden check require hardware.
+
+### Packaging regional samples
+
+The samples outside Japan use [EOD via GBIF](https://doi.org/10.15468/aomfnb) through 2025.
+Use the sample's `species.csv` to repeat the build. The `ebird_code` column holds a Kinglet ID
+in these lists. It is `k` plus the first ten hexadecimal digits of the SHA-256 digest of the
+UTF-8 scientific name. Keep the spelling and ID together.
+
+The [regional kits](https://github.com/0kam/kinglet/releases/tag/board-regions-v1) use
+the 78 reviewed name matches in `kinglet/taxonomy-synonyms.csv`. The build first looks up
+an exact scientific name. For a renamed species, `class_name` gives the model label.
+To regenerate the table, run `python names/build_taxonomy_synonyms.py SRC OUTPUT.csv`
+from the repository root. `SRC` is the source folder used by `names/build_names.py`.
+The script uses the pinned BirdNET+ taxonomy and Kinglet v0.4.0 reliability table.
+See the repository's `NOTICE` for data credits.
+
+To package a sample, add `--region NAME --species-csv OUT/species.csv --list-source gbif`
+to the command in `kit/make_bundle.py`. This selects the notice for the December 2026 GBIF
+snapshot and copies just that region's display names from `app/names.json`. To regenerate the
+shared table, pass the regional CSVs and `--gbif` to `app/make_names.py` as described in its
+docstring. Place the [names-v1](https://github.com/0kam/kinglet/releases/tag/names-v1) file in
+`out/` under the directory given by `--names-dir`.
+
+For your own lists from the eBird API, including edited ones, use `--list-source ebird`.
+Use `--list-source custom` for other sources. The ZIP includes the CSV and the Grove image
+contains the species codes. Check the source terms before sharing a build.
+Omit all three options for the standard Japan kit.
+
 ## 6. Board agreement test (mcuboard_v1)
 
 ```bash
@@ -131,6 +243,10 @@ python mcu/board_pcm_test.py analyze                       # -> results/mcuboard
 # after re-flashing the production image:
 <board env>/bin/python mcu/board_pcm_test.py log --seconds 75 --port <board serial port> --log fw_prod_uart_after.log
 ```
+
+For a regional image, pass the same `--deploy /path/to/builds/gb` to `prep`, `run` and `analyze`.
+For the board agreement test, prepare the WABAD parity reference in that deployment folder first.
+Use `--model FILE` to select its matching uncompiled TFLite explicitly. Regional results go under `mcuboard_v1/` in that folder.
 
 The test image (`make BIRD_PCM_TEST=1`) receives each window as int16 PCM over the console UART (921,600 baud),
 checks it with an FNV-1a hash and runs the unchanged log-mel + network. Windows are every 4th of the 2,048 parity
@@ -241,7 +357,7 @@ Header (little-endian, 128 bytes):
 | 28 | rate_hz | uint32 | PDM rate measured at boot |
 | 32 | window_samples, xfer_samples | 2 x uint32 | 160,000; 6,400 (samples per DMA transfer) |
 | 40 | golden_pass | uint32 | 1 if the boot-time golden check passed |
-| 44 | model | char[40] | `kinglet-xs_pub-jp-int8` (`BIRD_MODEL_ID` in `common_config.h`) |
+| 44 | model | char[40] | `BIRD_MODEL_ID` from the build, e.g. `kinglet-xs_pub-jp-int8` |
 | 84 | start_time | char[44] | first line of `START.TXT`, or empty |
 
 Record (1,304 bytes):

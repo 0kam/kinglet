@@ -48,9 +48,11 @@ kinglet analyze recordings/ --species my_species.csv
 
 名前の前後の空白は無視します。2 回書かれた種は 1 回として扱います。
 
-**名前は一致している必要があります。** Kinglet は、それぞれの学名を Perch 2.0 の語彙の中で探します。
-名前が違うと見つかりません。たとえば、同じ種の古い名前や新しい名前の場合です。
-このとき Kinglet は警告を出します。
+PyPI で配布している Kinglet 0.5.0 は、リストの学名を Perch 2.0 の語彙から探します。
+[地域別ボードのビルド](board-region.md)では、さらに学名の変更 78 件をまとめた対応表を使います。
+たとえば *Schoeniclus schoeniclus*（オオジュリン）は、モデルの *Emberiza schoeniclus* に対応します。
+キットの `species.csv` には元の学名と ID が残り、モデル側の学名が `class_name` に入ります。
+分割された種は個別に確認してください。パソコンで解析するときに対応するクラスが見つからないと、次のような警告が出ます。
 
 ```text
 WARNING: 1 species are not in the model's vocabulary and are never detected: macbus1
@@ -71,8 +73,6 @@ kinglet analyze recordings/ --species ebird:US-CA --ebird-key YOUR_KEY
 キーは、環境変数 `EBIRD_API_KEY` に一度設定しておくこともできます。
 Kinglet は、受け取ったリストを出力の隣に `kinglet_detections.species.csv` として保存します。
 それを編集して、`--species` でもう一度使えます。
-eBird の名前は Perch 2.0 の語彙より新しいので、見つからない種があるかもしれません。
-Kinglet はそれらを一覧で示します。
 
 ## 一般名
 
@@ -140,6 +140,6 @@ Kinglet はこれを *Phasianus versicolor*（キジ）として報告し、`rin
 `--compact` を付けると、マイコン用の小さなパックを作れます。Kinglet v0.4 で作ったパックも使えます。
 コンピューターでは、`--species` で種リストを指定するだけです。
 
-[ボードキット](microcontroller.md)の種リストはファームウェアに組み込まれているため、リストを変えるにはファームウェアをビルドし直します。
+ボードでは、まず[地域別のキット一覧](board-kit.md#region-kits)からキットを選びます。自分の地域のキットがない場合や種リストを編集したい場合は、[使いたいリストでファームウェアとモデルを作ります](board-region.md)。
 
 **次へ：** [検出の確認としきい値](checking-detections.md)

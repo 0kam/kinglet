@@ -19,6 +19,7 @@ nav:
   - On a microcontroller:
       - Kinglet on a microcontroller: microcontroller.md
       - Build and try the board kit: board-kit.md
+      - Use another species list on the board: board-region.md
       - Reading the board's card: board-log.md
   - Embeddings:
       - Searching with embeddings: embeddings.md

@@ -126,4 +126,8 @@ for (let i = 0; i < 4; i++) {
 }
 assert.deepEqual(demoHits, [2, 0, 1, 2]);
 
+const ids = ["k0123456789", "k1111111111", "k2222222222", "k3333333333"];
+const sample = parseLine(demoLines(0, midnight.getTime(), ids).split("\n")[0]);
+assert.deepEqual(sample.top.map((hit) => hit.code), [ids[0], ids[1], "other", ids[2], ids[3]]);
+
 console.log("ok");

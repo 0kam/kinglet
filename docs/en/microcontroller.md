@@ -24,7 +24,7 @@ The two USB-C ports face the same way. The ruler shows the size in centimetres.*
 ## What the board writes
 
 The Grove board runs Kinglet XS, the smallest Kinglet model, on the board itself.
-The model recognises 317 bird species of Japan. It groups all other sounds under `other`.
+Choose a [ready-made kit for Japan or 38 other regions](board-kit.md#region-kits). Each kit has a model for its region. The Japan kit has 317 species in its list. The model groups other sounds under `other`.
 Every 5.12 seconds, the board classifies the sound its microphone heard during that time.
 This stretch of sound is called a **window**.
 The board stores every window on the microSD card. The kit has no settings.
@@ -69,10 +69,11 @@ A full card was not tested. Writing is expected to stop. Classification is expec
 ## Follow the board guide
 
 1. This page introduces the boards and their limits.
-2. [Build and try the board kit](board-kit.md) takes you from loose parts to the first results.
-3. [Reading the board's card](board-log.md) shows how to read the sound and results on a computer.
+2. [Choose a ready-made kit for your region](board-kit.md#region-kits) and follow the instructions on that page to assemble the boards and see your first results.
+3. If your region has no kit or you want to edit its list, follow [Use another species list on the board](board-region.md).
+4. [Reading the board's card](board-log.md) shows how to read the sound and results on a computer.
 
-Download the kit ZIP from the **Board kit** entry on the [releases page](https://github.com/0kam/kinglet/releases).
+Released kit ZIPs are listed under **Board kit** on the [releases page](https://github.com/0kam/kinglet/releases).
 The firmware source is in [`paper/mcu`](https://github.com/0kam/kinglet/tree/main/paper/mcu).
 The instructions for building the firmware are in [`BUILD.md`](https://github.com/0kam/kinglet/blob/main/paper/mcu/BUILD.md).
 

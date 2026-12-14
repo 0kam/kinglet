@@ -22,7 +22,21 @@ Common names (kinglet/names_en.csv.gz, English; built by names/build_names.py):
   Snapshot of a query made on 2026-12-04 (names/build_names.py).
 - Sound classes: the FSD50K class names of the Perch 2.0 vocabulary, with spaces for underscores.
 
-Common names in other languages are NOT part of this package and not under its licence. They come in a
+The Python package loads common names in other languages from a
 separate file (kinglet-names-v1.csv.gz), downloaded only when a language is asked for, adapted from
 BirdNET+ Taxonomy v0.5-Nov2026, https://birdnet.cornell.edu/taxonomy, CC BY-SA 4.0
 (https://creativecommons.org/licenses/by-sa/4.0/); that file carries its own licence note.
+
+Board kits and name matching
+The separate data table kinglet/taxonomy-synonyms.csv pairs 78 scientific names in
+BirdNET+ Taxonomy v0.5-Nov2026 (https://birdnet.cornell.edu/taxonomy) with Perch 2.0
+labels from Kinglet v0.4.0. We matched unique shared codes and retained reviewed
+renames. This table and the regional name adaptations in paper/mcu/app/names.json
+are shared under CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/).
+The English names draw on the sources credited above. The Japanese names come
+from Kinglet names-v1, adapted from the same BirdNET+ taxonomy.
+
+Regional scientific names in the board app come from Imani et al. (2026),
+EOD – eBird Observation Dataset, Cornell Lab of Ornithology, https://doi.org/10.15468/aomfnb,
+accessed via GBIF.org on 14 December 2026 under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+We grouped records through 2025 by region and scientific name and assigned Kinglet IDs.

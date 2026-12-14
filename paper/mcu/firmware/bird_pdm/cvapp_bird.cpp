@@ -5,7 +5,7 @@
  * Input contract (must match the host pipeline exactly, see mcu/export_int8.py):
  *   audio int16 @32 kHz, 160000 samples -> MelSpectrogram(n_fft 1024, hop 320, hann,
  *   power 2, htk mels 0..16k, center=True reflect pad) -> log(x+1e-6) -> (x-mu)/sd
- *   -> quantize to int8 input (1, 1, 128, 501) -> model -> float probs (318).
+ *   -> quantize to int8 input (1, 1, 128, 501) -> model -> BIRD_N_CLASSES float probabilities.
  */
 #include <cstdint>
 #include <cstring>
@@ -43,7 +43,7 @@
 
 struct ethosu_driver ethosu_drv;
 
-constexpr int tensor_arena_size = 0x118000; /* 1.1 MB: Vela NPU scratch 570 KiB + CPU ops */
+constexpr int tensor_arena_size = 0x118000; /* Vela scratch plus TFLite Micro allocations */
 static uint8_t tensor_arena[tensor_arena_size] __ALIGNED(32);
 
 static tflite::MicroInterpreter *bird_int_ptr = nullptr;
@@ -132,12 +132,12 @@ int cv_bird_init(bool security_enable, bool privilege_enable, uint32_t model_add
 
     bird_int_ptr = &interp;
     bird_in = interp.input(0);
-    /* two outputs since the emb export: probs (318, float) + embedding (1280, int8) */
+    /* A list can have as many classes as the embedding has elements. */
     for (size_t k = 0; k < interp.outputs_size(); k++) {
         TfLiteTensor *t = interp.output(k);
-        if (t->dims->data[t->dims->size - 1] == BIRD_N_CLASSES)
+        if (t->type == kTfLiteFloat32 && t->bytes == BIRD_N_CLASSES * sizeof(float))
             bird_out = t;
-        else
+        else if (t->type == kTfLiteInt8)
             bird_emb_t = t;
     }
     if (!bird_out) {
@@ -229,6 +229,11 @@ int cv_bird_run(const int16_t *audio_160k, bird_result_t *res)
                 break;
             }
         }
+    }
+    /* The Bluetooth record has five slots even when the list has fewer classes. */
+    for (int k = BIRD_N_CLASSES; k < 5; k++) {
+        res->top_idx[k] = BIRD_N_CLASSES - 1;
+        res->top_prob[k] = 0.0f;
     }
     return 0;
 }

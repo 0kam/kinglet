@@ -170,6 +170,21 @@ class BuildPackRegion(unittest.TestCase):
         self.assertEqual([str(c) for c in p["codes"]], ["aaa1", "other"])
         self.assertEqual(p["groups"], {})
 
+    def test_training_checkpoint_path_does_not_change_compact_pack(self):
+        src = self.hp()
+        species = [{"scientific_name": "Aus bus"}]
+        packs = []
+        for i, ckpt in enumerate(("/private/training/best.pt", r"C:\training\best.pt", None)):
+            metadata = {"backbone": "test"}
+            if ckpt:
+                metadata["ckpt"] = ckpt
+            np.savez(self.headpack, **(src | {"meta": json.dumps(metadata)}))
+            dst = self.tmp / f"pack{i}.npz"
+            pack.build_pack(self.headpack, species, dst, groups={}, compact=True)
+            self.assertEqual(pack.load_pack(dst)["meta"]["headpack_meta"], {"backbone": "test"})
+            packs.append(dst.read_bytes())
+        self.assertEqual(len(set(packs)), 1)
+
     def test_region_keeps_unresolved_code(self):
         out = self.tmp / "region.npz"
         with mock.patch("urllib.request.urlopen", fake_ebird(["aaa1", "gone1"], [])):
@@ -328,6 +343,37 @@ class BuildPackRegion(unittest.TestCase):
                    {"ebird_code": "macbus1", "scientific_name": "Aus bus", "vocab_index": "-1"}]
         report = pack.build_pack(self.headpack, species, self.tmp / "p.npz")
         self.assertEqual(report["unmatched"], ["macbus1"])
+
+    def test_taxonomy_match_preserves_list_names_and_pinned_indices(self):
+        old, current = "Emberiza schoeniclus", "Schoeniclus schoeniclus"
+        hp = self.hp()
+        hp["labels"] = np.array([old, "Numenius phaeopus", *hp["labels"][2:]])
+        np.savez(self.headpack, **hp)
+        source, out = self.tmp / "list.csv", self.tmp / "pack.npz"
+        source.write_text("ebird_code,scientific_name,vocab_index\n"
+                          f"reebun,{current},\nold,{old},\npinned,{current},-1\n"
+                          "whimbr3,Numenius hudsonicus,\n")
+        for compact in ((), ("--compact",)):
+            with self.subTest(compact=bool(compact)):
+                stdout = run_cli("build-pack", "--headpack", str(self.headpack), "--species", str(source),
+                                 "--out", str(out), *compact)
+                self.assertIn(f"Matched through taxonomy synonyms: reebun ({current} -> {old})", stdout)
+                p = pack.load_pack(out)
+                self.assertEqual(p["codes"][:3].tolist(), ["reebun", "pinned", "whimbr3"])
+                self.assertEqual(p["scientific_name"].tolist(), [current, current, "Numenius hudsonicus"])
+                self.assertEqual(p["meta"]["taxonomy_matches"],
+                                 [{"ebird_code": "reebun", "scientific_name": current, "class_name": old}])
+                self.assertEqual(p["meta"]["duplicates"], ["old"])
+                self.assertEqual(p["meta"]["unmatched"], ["pinned", "whimbr3"])
+                if compact:
+                    np.testing.assert_array_equal(p["W"][0], hp["W"][0])
+                else:
+                    self.assertEqual(p["cols"][0], 0)
+        # A head with the current name matches it directly, even when the input is a previous build's CSV.
+        rows, indices, _, _ = pack.species_rows([{"scientific_name": current, "class_name": old}],
+                                               {old: 0, current: 1})
+        self.assertEqual(indices.tolist(), [1])
+        self.assertNotIn("class_name", rows[0])
 
     def test_missing_key(self):
         env = {k: v for k, v in os.environ.items() if k != "EBIRD_API_KEY"}

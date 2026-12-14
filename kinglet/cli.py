@@ -146,6 +146,12 @@ def common(d: dict) -> str:
     return d["common_name"] or d["japanese_name"] or d["scientific_name"]
 
 
+def print_taxonomy_matches(matches: list[dict]) -> None:
+    if matches:
+        print("Matched through taxonomy synonyms: " + ", ".join(
+            f"{r['ebird_code']} ({r['scientific_name']} -> {r['class_name']})" for r in matches))
+
+
 def write_tsv(path: Path, header: list | None, rows) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", newline="", encoding="utf-8") as f:
@@ -202,6 +208,7 @@ def analyze(args) -> None:
         if path.exists() and _file_identity(path) in inputs:
             sys.exit(f"output would overwrite an input file: {str(path)!r}")
     model = open_model(args, species_csv)
+    print_taxonomy_matches(model.taxonomy_matches)
     live_groups = {g: t for g, t in model.group_thresholds.items() if t is not None}
     t0, audio_s, n_det, failed = time.time(), 0.0, 0, []
     with contextlib.ExitStack() as stack:
@@ -309,6 +316,7 @@ def build(args) -> None:
     except ValueError as e:  # e.g. a vocab_index outside the vocabulary
         sys.exit(str(e))
     print(json.dumps(report, indent=1))
+    print_taxonomy_matches(report.get("taxonomy_matches", []))
     if report["unmatched"]:
         print(f"WARNING: {len(report['unmatched'])} species not in the Perch vocabulary "
               f"(dead rows, never detected): {', '.join(report['unmatched'])}")

@@ -119,6 +119,11 @@ const demoClasses = [
   "amewig:731,other:142,ancmur:56,narfly2:39,alpacc1:12",
 ];
 
-export function demoLines(window, time) {
-  return `W,${window},${time},${demoClasses[window % demoClasses.length]}\nS,0,1\n`;
+export function demoLines(window, time, codes = []) {
+  let classes = demoClasses[window % demoClasses.length];
+  if (codes.length >= 4) {
+    const replacements = { narfly2: codes[0], alpacc1: codes[1], ancmur: codes[2], amewig: codes[3] };
+    classes = classes.replace(/\w+(?=:)/g, (code) => replacements[code] ?? code);
+  }
+  return `W,${window},${time},${classes}\nS,0,1\n`;
 }

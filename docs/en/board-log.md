@@ -34,7 +34,7 @@ window,first_xfer,class,code,prob,unix_ms
 
 `window` is the window number within the folder. `first_xfer` is the number of the first audio transfer in that window.
 `class` is the model's number for the species.
-The `code` column holds eBird's short code for the species. The kit's `app/names.json` gives its Japanese, English and scientific names.
+The `code` column identifies the species. In the Japan kit it holds an eBird code, such as `goldcr1` for Goldcrest. The regional samples based on GBIF use short Kinglet IDs beginning with `k`. Look up the code in the kit’s `app/names.json` for its scientific name and any Japanese or English name.
 The score in `prob` is the probability the model gives that species.
 
 The board reads its clock at the **end** of a window. It writes that time in `unix_ms` as milliseconds since 1 January 1970 in Coordinated Universal Time (UTC).
@@ -190,7 +190,7 @@ matches = np.argsort(-similarity)[:3] + 1
 print(log["window"][matches])
 ```
 
-The kit ZIP is under **Board kit** on the [releases page](https://github.com/0kam/kinglet/releases).
+[Choose the kit for your region](board-kit.md#region-kits). Use the name table from the kit that wrote the card.
 The firmware (the boards' programs) and build notes are in [`paper/mcu`](https://github.com/0kam/kinglet/tree/main/paper/mcu).
 
 **Next:** [Searching with embeddings](embeddings.md)

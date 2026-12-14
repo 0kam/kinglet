@@ -1,10 +1,13 @@
-# Written with Claude (Anthropic) under the author's direction; see README.md (Tests and demonstration data).
+# Written with Claude (Anthropic) and Codex (OpenAI) under the author's direction; see README.md (Tests and demonstration data).
 """Offline tests for the common names: the bundled English table, the multilingual file (a small local fixture;
 the network is never used) and the common_name column (ONNX Runtime and the decoder mocked).
 Run: python -m unittest discover tests"""
 
 import csv
 import gzip
+import json
+import subprocess
+import sys
 import os
 import tempfile
 import unittest
@@ -34,6 +37,29 @@ EN_INDEX, EN_LABEL = kinglet.common_names()
 with gzip.open(Path(kinglet.__file__).with_name("names_en.csv.gz"), "rt", encoding="utf-8") as f:
     VOCAB_INDEX = {r["label"]: int(r["vocab_index"]) for r in csv.DictReader(f)}
 ROBIN, BLACKBIRD = VOCAB_INDEX["Erithacus rubecula"], VOCAB_INDEX["Turdus merula"]
+
+
+@unittest.skipUnless((Path(__file__).resolve().parents[1] / "paper/mcu/app/make_names.py").exists(),
+                     "board name generator absent")
+class BoardNames(unittest.TestCase):
+    def test_gbif_names_need_only_released_tables(self):
+        repo = Path(__file__).resolve().parents[1]
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            (directory / "out").mkdir()
+            names_file(directory / "out/kinglet-names-v1.csv.gz")
+            region = directory / "sample.csv"
+            region.write_text("ebird_code,scientific_name\n"
+                              "k2b3eb209b1,Erithacus rubecula\n"
+                              "k0000000000,Unlisted bird\n", encoding="utf-8")
+            command = [sys.executable, "paper/mcu/app/make_names.py", "kinglet/species-jp.csv",
+                       "kinglet/names_en.csv.gz", "paper/data_prep/species/species_list.csv",
+                       str(region), "--gbif", "--names-dir", tmp]
+            names = json.loads(subprocess.check_output(command, cwd=repo))
+            self.assertEqual(names["k2b3eb209b1"], {"en": "European Robin", "ja": "ヨーロッパコマドリ",
+                                                    "sci": "Erithacus rubecula"})
+            self.assertEqual(names["k0000000000"], {"en": "", "ja": "", "sci": "Unlisted bird"})
+            self.assertEqual(names["goldcr1"]["ja"], "キクイタダキ")
 
 
 class English(unittest.TestCase):

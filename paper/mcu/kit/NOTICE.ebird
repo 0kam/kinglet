@@ -1,0 +1,13 @@
+This prebuilt regional example is for non-commercial use. Its species list comes from
+eBird.org (https://ebird.org/) via the eBird API. We used the list for species.csv, the
+species code table in the Grove image, and the selection of regional model outputs.
+The eBird terms below govern use of the list data. Do not redistribute the original list.
+Any derived dataset you share must carry the same data terms.
+
+Kinglet's code and underlying model remain under Apache-2.0. Third-party components retain their
+own licences. This kit grants no commercial rights over eBird data or derived products. For
+commercial use, contact the Cornell Lab of Ornithology for prior written permission.
+
+eBird API Terms of Use (https://www.birds.cornell.edu/home/ebird-api-terms-of-use/)
+
+eBird Data Access Terms of Use (https://www.birds.cornell.edu/home/ebird-data-access-terms-of-use/)

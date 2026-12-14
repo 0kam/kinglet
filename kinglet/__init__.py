@@ -334,6 +334,7 @@ class Kinglet:
         self.input = self.sess.get_inputs()[0].name
         assert self.input in ("power", "waveform"), f"unexpected model input {self.input!r}"
         p = load_pack(pack_path)
+        self.taxonomy_matches = p["meta"].get("taxonomy_matches", [])
         n = p["n_species"]
         self.W, self.b, self.n_species = np.asarray(p["W"], np.float32), p["b"], n
         self.cols = p.get("cols")  # exact pack: full-head column of every pack row but "other"

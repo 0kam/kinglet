@@ -26,15 +26,104 @@ The Grove board comes with its socket fitted. The XIAO's headers may come as loo
 If they are loose, they need to be soldered to the XIAO with the pins pointing away from the metal cover.
 If you have never soldered, ask someone who has for help.
 
-Download the zip file under **Board kit** on the [releases page](https://github.com/0kam/kinglet/releases).
-Unzip it and open the folder containing `flash_board.py`.
-It includes ready-made board programs, called **firmware**. You can use them as supplied.
-It also includes Kinglet XS, the model that recognises sounds.
-It knows 317 bird species of Japan and has one class called `other` for other sounds.
+### Choose the kit for your region { #region-kits }
+
+Select **ZIP** to download the Japan kit or a sample for one of 38 other regions. Each kit is ready to flash. You do not need to compile anything.
+
+Unpack each ZIP into its own folder. Always use the Grove firmware and Kinglet XS model from the same ZIP. The XIAO firmware is the same for every region.
+
+The last column counts listed species the model cannot detect. For example, the Germany kit supports 575 of the 576 listed species. The model groups other sounds under `other`.
+
+#### Africa
+
+| Region | Download | Species in the list | Species without a model class |
+|---|---|---:|---:|
+| Ethiopia | [ZIP · ET](https://github.com/0kam/kinglet/releases/download/board-regions-v1/kinglet-board-kit-et.zip) | 836 | 22 |
+| Ghana | [ZIP · GH](https://github.com/0kam/kinglet/releases/download/board-regions-v1/kinglet-board-kit-gh.zip) | 667 | 21 |
+| Kenya | [ZIP · KE](https://github.com/0kam/kinglet/releases/download/board-regions-v1/kinglet-board-kit-ke.zip) | 1,142 | 30 |
+| Morocco | [ZIP · MA](https://github.com/0kam/kinglet/releases/download/board-regions-v1/kinglet-board-kit-ma.zip) | 496 | 1 |
+| Nigeria | [ZIP · NG](https://github.com/0kam/kinglet/releases/download/board-regions-v1/kinglet-board-kit-ng.zip) | 765 | 26 |
+| South Africa | [ZIP · ZA](https://github.com/0kam/kinglet/releases/download/board-regions-v1/kinglet-board-kit-za.zip) | 880 | 27 |
+| Tanzania | [ZIP · TZ](https://github.com/0kam/kinglet/releases/download/board-regions-v1/kinglet-board-kit-tz.zip) | 1,102 | 31 |
+| Uganda | [ZIP · UG](https://github.com/0kam/kinglet/releases/download/board-regions-v1/kinglet-board-kit-ug.zip) | 1,006 | 31 |
+
+#### Asia
+
+| Region | Download | Species in the list | Species without a model class |
+|---|---|---:|---:|
+| Beijing | [ZIP · CN-11](https://github.com/0kam/kinglet/releases/download/board-regions-v1/kinglet-board-kit-cn-11.zip) | 514 | 9 |
+| India | [ZIP · IN](https://github.com/0kam/kinglet/releases/download/board-regions-v1/kinglet-board-kit-in.zip) | 1,410 | 28 |
+| Indonesia | [ZIP · ID](https://github.com/0kam/kinglet/releases/download/board-regions-v1/kinglet-board-kit-id.zip) | 1,650 | 139 |
+| Japan | [ZIP · JP](https://github.com/0kam/kinglet/releases/download/board-kit-v0.1/kinglet-board-kit.zip) | 317 | 1 |
+| Malaysia | [ZIP · MY](https://github.com/0kam/kinglet/releases/download/board-regions-v1/kinglet-board-kit-my.zip) | 847 | 25 |
+| Nepal | [ZIP · NP](https://github.com/0kam/kinglet/releases/download/board-regions-v1/kinglet-board-kit-np.zip) | 853 | 5 |
+| Philippines | [ZIP · PH](https://github.com/0kam/kinglet/releases/download/board-regions-v1/kinglet-board-kit-ph.zip) | 727 | 43 |
+| Singapore | [ZIP · SG](https://github.com/0kam/kinglet/releases/download/board-regions-v1/kinglet-board-kit-sg.zip) | 598 | 9 |
+| South Korea | [ZIP · KR](https://github.com/0kam/kinglet/releases/download/board-regions-v1/kinglet-board-kit-kr.zip) | 524 | 8 |
+| Sri Lanka | [ZIP · LK](https://github.com/0kam/kinglet/releases/download/board-regions-v1/kinglet-board-kit-lk.zip) | 466 | 6 |
+| Taiwan | [ZIP · TW](https://github.com/0kam/kinglet/releases/download/board-regions-v1/kinglet-board-kit-tw.zip) | 750 | 10 |
+| Thailand | [ZIP · TH](https://github.com/0kam/kinglet/releases/download/board-regions-v1/kinglet-board-kit-th.zip) | 1,111 | 22 |
+| Vietnam | [ZIP · VN](https://github.com/0kam/kinglet/releases/download/board-regions-v1/kinglet-board-kit-vn.zip) | 848 | 11 |
+
+#### Europe
+
+| Region | Download | Species in the list | Species without a model class |
+|---|---|---:|---:|
+| France | [ZIP · FR](https://github.com/0kam/kinglet/releases/download/board-regions-v1/kinglet-board-kit-fr.zip) | 672 | 5 |
+| Germany | [ZIP · DE](https://github.com/0kam/kinglet/releases/download/board-regions-v1/kinglet-board-kit-de.zip) | 576 | 1 |
+| Netherlands | [ZIP · NL](https://github.com/0kam/kinglet/releases/download/board-regions-v1/kinglet-board-kit-nl.zip) | 580 | 1 |
+| Spain | [ZIP · ES](https://github.com/0kam/kinglet/releases/download/board-regions-v1/kinglet-board-kit-es.zip) | 779 | 9 |
+| Sweden | [ZIP · SE](https://github.com/0kam/kinglet/releases/download/board-regions-v1/kinglet-board-kit-se.zip) | 535 | 3 |
+| United Kingdom | [ZIP · GB](https://github.com/0kam/kinglet/releases/download/board-regions-v1/kinglet-board-kit-gb.zip) | 862 | 10 |
+
+#### North America
+
+| Region | Download | Species in the list | Species without a model class |
+|---|---|---:|---:|
+| California | [ZIP · US-CA](https://github.com/0kam/kinglet/releases/download/board-regions-v1/kinglet-board-kit-us-ca.zip) | 889 | 21 |
+| Canada | [ZIP · CA](https://github.com/0kam/kinglet/releases/download/board-regions-v1/kinglet-board-kit-ca.zip) | 793 | 17 |
+| New York State | [ZIP · US-NY](https://github.com/0kam/kinglet/releases/download/board-regions-v1/kinglet-board-kit-us-ny.zip) | 592 | 9 |
+| Texas | [ZIP · US-TX](https://github.com/0kam/kinglet/releases/download/board-regions-v1/kinglet-board-kit-us-tx.zip) | 781 | 7 |
+
+#### Oceania
+
+| Region | Download | Species in the list | Species without a model class |
+|---|---|---:|---:|
+| Australia | [ZIP · AU](https://github.com/0kam/kinglet/releases/download/board-regions-v1/kinglet-board-kit-au.zip) | 937 | 34 |
+| New Zealand | [ZIP · NZ](https://github.com/0kam/kinglet/releases/download/board-regions-v1/kinglet-board-kit-nz.zip) | 388 | 29 |
+
+#### South America
+
+| Region | Download | Species in the list | Species without a model class |
+|---|---|---:|---:|
+| Argentina | [ZIP · AR](https://github.com/0kam/kinglet/releases/download/board-regions-v1/kinglet-board-kit-ar.zip) | 1,083 | 11 |
+| Brazil | [ZIP · BR](https://github.com/0kam/kinglet/releases/download/board-regions-v1/kinglet-board-kit-br.zip) | 1,858 | 26 |
+| Chile | [ZIP · CL](https://github.com/0kam/kinglet/releases/download/board-regions-v1/kinglet-board-kit-cl.zip) | 614 | 21 |
+| Colombia | [ZIP · CO](https://github.com/0kam/kinglet/releases/download/board-regions-v1/kinglet-board-kit-co.zip) | 1,970 | 35 |
+| Ecuador | [ZIP · EC](https://github.com/0kam/kinglet/releases/download/board-regions-v1/kinglet-board-kit-ec.zip) | 1,715 | 30 |
+| Peru | [ZIP · PE](https://github.com/0kam/kinglet/releases/download/board-regions-v1/kinglet-board-kit-pe.zip) | 1,904 | 33 |
+
+The [regional release](https://github.com/0kam/kinglet/releases/tag/board-regions-v1) includes `SHA256SUMS` for the 38 ZIPs. The [Japan kit](https://github.com/0kam/kinglet/releases/tag/board-kit-v0.1) has its own release.
+
+#### What we tested on the board
+
+The Japan rebuild and the Germany and Colombia kits passed the startup checks. Each produced three consecutive results about 5.12 seconds apart and reported a successful microSD write each time. These brief checks do not measure identification accuracy in each region.
+
+#### Where the lists come from
+
+Japan uses the original Kinglet list. The other 38 samples include species with at least one record in the region through 2025 in the [eBird Observation Dataset](https://doi.org/10.15468/aomfnb). These lists can include rare visitors.
+
+We grouped records by region and scientific name and assigned each species a Kinglet ID. The source is EOD, Cornell Lab of Ornithology (Imani et al. 2026), accessed via GBIF on 14 December 2026 under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+If your region is missing, try a nearby region. To change the species the board can report, [edit a species list and rebuild](board-region.md). To try a kit as supplied, unzip it and open the folder containing `flash_board.py`.
 
 ![The Grove board with a microSD card in its slot, and the XIAO with its pin headers soldered on](assets/parts.jpg)
 
 *The two boards before they are joined. Left: the Grove board, with a microSD card in its slot and the socket (two black strips) at the top. Right: the XIAO, with its pin headers soldered on.*
+
+#### Switch regions on an assembled kit
+
+If the XIAO already runs Kinglet, leave it in its socket with its USB-C port unplugged. In the new kit folder, follow [step 2](#2-copy-the-programs-to-the-boards) through the Grove flash. When you see `Firmware upgrade completed`, skip the XIAO flash and assembly. Go to [step 4](#4-set-the-clock-and-check-the-results) to set the clock. To switch back, repeat with the original folder.
 
 ## 2. Copy the programs to the boards
 
@@ -85,9 +174,10 @@ Run the Grove flashing program.
 python flash_board.py
 ```
 
-Watch the terminal. It shows the firmware file (`grove_kinglet_xs.img`) being sent first, then the model (`kinglet-xs_pub-jp-int8_vela.tflite`).
+Watch the terminal. It shows the firmware file (`grove_kinglet_xs.img`) being sent first, then the model file whose name ends in `_vela.tflite`.
 If the program waits without sending the first file, press the small reset button on the Grove board once.
 After a few minutes you should see `Firmware upgrade completed`.
+If a transfer fails, reset the Grove board. Run `python flash_board.py` again in the same folder to resend both files.
 
 ### Flash the XIAO
 
@@ -163,7 +253,7 @@ The computer uses the features to rebuild an **embedding**, a list of numbers de
 
 Once all three rows show success, you can close the page. The board keeps writing.
 To watch the results, open **Live**. It lists each window as it arrives.
-You can choose Japanese, English or scientific species names.
+You can choose Japanese, English or scientific names. The web page and its local copy (which uses `app/names.json`) show a common name when available, otherwise the scientific name. For an unknown ID in a custom build, they show the code itself.
 When no board is connected, **Demo without a board** shows made-up results, one window every 5.12 seconds.
 
 ![The Live tab listing one window about every five seconds, two of them with Goldcrest](assets/page-live-en.png){ width="300" }
@@ -223,12 +313,13 @@ Sections 5 and 9 of the [firmware build notes](https://github.com/0kam/kinglet/b
 |---|---|
 | `README.md`, `assembled.jpg` | The kit instructions and assembly photograph. |
 | `flash_board.py` | Copies the firmware and model to the Grove board. |
-| `grove_kinglet_xs.img`, `kinglet-xs_pub-jp-int8_vela.tflite` | The Grove board firmware and model. |
+| `grove_kinglet_xs.img`, `*_vela.tflite` | The Grove board firmware and the model for your region. |
+| `species.csv` (when included) | The species list. A `1` in the `no_class` column marks a species the model cannot detect. |
 | `xiao_kinglet.uf2`, `xiao_kinglet_dfu.zip` | Two forms of the same XIAO firmware. |
 | `xmodem_send.py`, `requirements.txt` | The board maker's flashing tool and its list of required packages. |
 | `app/` | The web page used in step 4. |
 | `SHA256SUMS` | The values used in step 2 to check the downloaded files. |
 | `NOTICE`, `LICENSE.*` | The licences. `NOTICE` lists third-party code included in the firmware. |
 
-Kinglet's own code and models use the Apache License 2.0.
+The Apache License 2.0 covers Kinglet's own code and base model. For samples outside Japan, Japanese names come from Kinglet’s `names-v1`, adapted from [BirdNET+ Taxonomy v0.5-Nov2026](https://birdnet.cornell.edu/taxonomy) ([CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)). English labels come from Kinglet’s `names_en.csv.gz`, which draws on the [IOC World Bird List v15.2](https://doi.org/10.14344/IOC.ML.15.2) by Gill, Donsker and Rasmussen ([CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)) and Wikidata ([CC0](https://creativecommons.org/publicdomain/zero/1.0/)). See the kit’s `NOTICE` for full credits.
 To build the firmware yourself, follow the [firmware build notes](https://github.com/0kam/kinglet/blob/main/paper/mcu/BUILD.md).

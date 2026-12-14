@@ -246,7 +246,7 @@ static int golden_check(uint32_t freq)
 /* Protocol (host side: mcu/board_pcm_test.py). Per window the board prints
  * "[pcm] ready"; the host sends "PCM" + mode byte ('0', or '1' to also dump the int8 model
  * input) + 320000 bytes of little-endian int16. The board answers with the FNV-1a hash of the
- * bytes it received (the host resends on mismatch), the cycle counts, the 318 probabilities as
+ * bytes it received (the host resends on mismatch), the cycle counts, the class probabilities as
  * IEEE-754 bit patterns and the 1280-byte int8 feature, all in hex. Bytes before "PCM" are
  * skipped, so a host that pads after a lost byte resynchronizes on the next window. */
 static void pcm_test_loop(void)

@@ -75,12 +75,17 @@ void bird_link_result(uint32_t window, uint64_t unix_ms, const bird_result_t *r)
 {
     if (!link_uart)
         return;
-    char line[128], ms[16];
+    char line[160], ms[16]; /* same capacity as the XIAO's UART line buffer */
     bird_link_fmt_ms(ms, unix_ms);
     int n = snprintf(line, sizeof(line), "W,%u,%s", (unsigned)window, ms);
-    for (int k = 0; k < 5; k++)
-        n += snprintf(line + n, sizeof(line) - n, ",%s:%d", bird_codes[r->top_idx[k]],
-                      (int)(r->top_prob[k] * 1000.0f));
+    for (int k = 0; k < 5; k++) {
+        const size_t room = sizeof(line) - n - 1; /* keep a byte for the newline */
+        const int len = snprintf(line + n, room, ",%s:%d", bird_codes[r->top_idx[k]],
+                                 (int)(r->top_prob[k] * 1000.0f));
+        if (len < 0 || (size_t)len >= room)
+            return;
+        n += len;
+    }
     line[n++] = '\n';
     link_uart->uart_write(line, n);
 }

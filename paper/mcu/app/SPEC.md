@@ -20,7 +20,7 @@ stops nothing; after step 2 it can be closed.
   or an Android phone, and no browser on an iPhone or iPad.
 - The wire format is fixed by the firmware (`../BUILD.md` section 10): Nordic UART Service UUIDs, device name
   prefix `Kinglet`, notifications in pieces of at most 20 bytes, lines ending in `\n`:
-  - `W,<window>,<unix ms or 0>,<code>:<probability x 1000>,...` (five classes)
+  - `W,<window>,<unix ms or 0>,<code>:<probability x 1000>,...` (five slots, padded with `other:0` if the model has fewer outputs)
   - `S,<session or -1>,<audio 0|1>` (card state after that window)
   - written by the page: `T<unix ms>\n`
   Unknown or malformed lines are ignored without an error. A line longer than 512 characters without its end is
@@ -40,6 +40,16 @@ stops nothing; after step 2 it can be closed.
 - **Species names** (live view): Japanese, English or scientific, its own `<select>`. Default: the page
   language. The chosen name is shown large, the other two small beside it. A species without the chosen name
   falls back to English, then scientific, then the code. Changing it relabels the windows already listed.
+
+`make_names.py` builds `names.json` from the Japan table and any additional regional CSVs.
+Japan keeps its eBird codes. GBIF kits use short Kinglet IDs and the scientific names
+from the [eBird Observation Dataset via GBIF](https://doi.org/10.15468/aomfnb).
+With `--gbif`, the generator looks up each scientific name in `names_en.csv.gz`
+and `kinglet-names-v1.csv.gz`. A missing common name is an empty string.
+The shared page covers all regions. Each regional ZIP carries just its own table.
+The regional common names include selections from [BirdNET+ Taxonomy v0.5-Nov2026](https://birdnet.cornell.edu/taxonomy)
+and [IOC World Bird List v15.2](https://doi.org/10.14344/IOC.ML.15.2). The regional adaptations are
+shared under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 
 ## Views
 
@@ -108,8 +118,8 @@ the ok case as a pure function of (now, connected since, clock written at, last 
 
 ## Known limits
 
-A failure reason that comes from the browser stays in the browser's language. A `W` line that names one class
-twice is shown as sent; the firmware never sends one.
+A failure reason that comes from the browser stays in the browser's language. A `W` line that names one
+species twice is shown as sent. The firmware sends each species once and the page hides all `other` slots.
 
 ## Out of scope
 

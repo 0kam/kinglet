@@ -1,12 +1,12 @@
 Kinglet board kit
 Copyright 2026 Ryotaro Okamoto
 Licensed under the Apache License, Version 2.0 (the application code of both firmware images, the
-flashing wrapper flash_board.py, and the model).
+flashing wrapper flash_board.py, and the {licensed_model}).
 
-The model kinglet-xs_pub-jp-int8_vela.tflite is a Kinglet model: knowledge-distilled from Perch 2.0
+The model {model_filename} is a Kinglet model: knowledge-distilled from Perch 2.0
 (https://github.com/google-research/perch, Copyright Google LLC, Apache License 2.0). See NOTICE and
 MODEL_CARD.md of the Kinglet repository for the sources of the training audio, which is not
-redistributed.
+redistributed.{list_terms}
 
 The prebuilt files in this kit contain third-party code. The list below was made from the link maps
 and debug information of the two images; where a component carries no licence statement of its own,
@@ -44,7 +44,7 @@ this kit).
 - xprintf. Copyright (C) 2011, ChaN, all right reserved. Free software; no restriction on use.
 - newlib (C and maths library of the Arm GNU Toolchain 13.2.Rel1). BSD-style licences of its
   contributors, among them Red Hat, Inc., The Regents of the University of California and Arm Ltd;
-  the full list is in the toolchain's license.txt.
+  see LICENSE.newlib for the newlib and libgloss notices from the toolchain's license.txt.
 - libgcc (GCC runtime). GPL version 3 with the GCC Runtime Library Exception 3.1, which permits
   distribution of the compiled image under other terms.
 
@@ -83,7 +83,8 @@ The same image in two forms. It holds no boot loader and no Nordic SoftDevice.
 -------------------------------------------------------------------------------------------------
 xmodem_send.py
 -------------------------------------------------------------------------------------------------
-From the Himax SDK, unchanged. MIT License, Copyright (c) 2023 Himax Technologies, Inc. (in the file).
+From the Himax SDK. MIT License, Copyright (c) 2023 Himax Technologies, Inc. (in the file).
+Kinglet adds a failure check so a failed transfer exits before the reboot prompt.
 It uses the Python packages xmodem and pyserial, which are installed separately.
 
 The Apache License 2.0 is in LICENSE.apache-2.0.

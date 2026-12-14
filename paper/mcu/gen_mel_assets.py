@@ -5,14 +5,13 @@ Writes mcu/firmware/bird_pdm/mel_assets.{h,c}:
   - hann window (1024, fp32) and sparse mel filterbank rows (torchaudio
     MelSpectrogram defaults: power 2, htk scale, norm None, f 0..16k, 128 mels)
   - normalization (mel_mu/mel_sd) and TFLite input quantization (scale, zero point)
-  - class codes (318 rows, "other" last)
+  - regional class codes ("other" last)
   - golden reference: the host int8-TFLite probabilities for a synthetic window of
     LCG noise that the firmware regenerates (bird_golden_fill in bird_pdm.c), so the
     on-device mel + int8 inference can be checked end to end at boot.
 
-Defaults = the deployed XS model (DISTILL_ROOT/xs_pub_deploy, mcu/export_int8.py). The input
-quantization parameters are those of the converted model (printed by export_int8.py --stage
-convert); pass them if they change.
+Defaults = the deployed XS model (DISTILL_ROOT/xs_pub_deploy, mcu/export_int8.py). Input
+quantization comes from the uncompiled int8 model.
   python mcu/gen_mel_assets.py [--write-golden]
 """
 
@@ -26,6 +25,7 @@ import torchaudio
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from common.config import DISTILL_ROOT  # noqa: E402
+from mcu.board_pcm_test import host_interpreter, host_mel, quantize_input, tflite_run  # noqa: E402
 from train.backbones import MEL, SR  # noqa: E402
 
 DEPLOY = DISTILL_ROOT / "xs_pub_deploy"
@@ -38,27 +38,28 @@ def c_array(name: str, a: np.ndarray, ctype: str, per_line: int = 12) -> str:
     return f"const {ctype} {name}[{len(flat)}] = {{\n  " + ",\n  ".join(lines) + "\n};\n"
 
 
-def golden_reference(dst_probs: Path) -> None:
+def golden_reference(dst_probs: Path, it, state: dict) -> None:
     """Host int8-TFLite outputs for the firmware's LCG golden window (same LCG as bird_golden_fill in bird_pdm.c):
-    golden_probs_int8.npy (318 probabilities) and golden_emb_int8.npy (1,280-byte int8 feature) next to dst_probs."""
-    from mcu.board_pcm_test import host_models, quantize_input, tflite_run
-
+    golden_probs_int8.npy (one probability per class) and golden_emb_int8.npy (1,280-byte int8 feature)."""
     x, audio = 1, np.empty(160000, np.int16)
     for i in range(len(audio)):
         x = (1103515245 * x + 12345) & 0x7FFFFFFF
         audio[i] = ((x >> 16) & 0xFFF) - 2048
-    _, it, mel = host_models()
+    mel = host_mel(state)
     probs, feat = tflite_run(it, quantize_input(it, mel(audio[None])))
+    dst_probs.parent.mkdir(parents=True, exist_ok=True)
     np.save(dst_probs, probs[0])
     np.save(dst_probs.with_name("golden_emb_int8.npy"), feat[0])
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--in-scale", type=float, default=0.023585379123687744)
-    ap.add_argument("--in-zp", type=int, default=-33)
-    ap.add_argument("--deploy-state", type=Path, default=DEPLOY / "deploy_state.pt")
-    ap.add_argument("--golden-probs", type=Path, default=DEPLOY / "golden_probs_int8.npy",
+    ap.add_argument("--in-scale", type=float, help="override the model's input scale")
+    ap.add_argument("--in-zp", type=int, help="override the model's input zero point")
+    ap.add_argument("--deploy", type=Path, default=DEPLOY, help="deployment folder (state, uncompiled model, golden files)")
+    ap.add_argument("--model", type=Path, help="uncompiled int8 TFLite (default: kinglet-*-int8.tflite in --deploy)")
+    ap.add_argument("--deploy-state", type=Path)
+    ap.add_argument("--golden-probs", type=Path,
                     help="host int8-TFLite probs for the LCG window (the device runs int8, so "
                          "an fp32 reference fails the check by ordinary quantization error)")
     ap.add_argument("--write-golden", action="store_true",
@@ -66,11 +67,29 @@ def main():
     ap.add_argument("--out", type=Path, default=Path(__file__).resolve().parent / "firmware/bird_pdm")
     args = ap.parse_args()
     OUT = args.out
-    if args.write_golden:
-        golden_reference(args.golden_probs)
-
-    state = torch.load(args.deploy_state, map_location="cpu", weights_only=False)
+    golden = args.golden_probs or args.deploy / "golden_probs_int8.npy"
+    state = torch.load(args.deploy_state or args.deploy / "deploy_state.pt", map_location="cpu", weights_only=False)
     codes = [str(c) for c in state["codes"]]
+    if args.write_golden or args.in_scale is None or args.in_zp is None:
+        model = args.model
+        if model is None:
+            models = sorted(args.deploy.glob("kinglet-*-int8.tflite"))
+            if len(models) != 1:
+                ap.error(f"expected one uncompiled int8 model in {args.deploy}, found {len(models)}; pass --model")
+            model = models[0]
+        it = host_interpreter(model)
+        outs = it.get_signature_runner().get_output_details()
+        if outs["output_0"]["shape"].tolist() != [1, len(codes)] or outs["output_0"]["dtype"] != np.float32:
+            ap.error(f"{model}: expected {len(codes)} float probabilities")
+        if outs["output_1"]["shape"].tolist() != [1, 1280] or outs["output_1"]["dtype"] != np.int8:
+            ap.error(f"{model}: the card record requires a 1280-byte int8 feature")
+        scale, zp = it.get_input_details()[0]["quantization"]
+        if args.in_scale is None:
+            args.in_scale = scale
+        if args.in_zp is None:
+            args.in_zp = zp
+        if args.write_golden:
+            golden_reference(golden, it, state)
     n_fft, hop, n_mels = MEL["n_fft"], MEL["hop_length"], MEL["n_mels"]
 
     window = torch.hann_window(n_fft).numpy().astype(np.float32)
@@ -90,8 +109,9 @@ def main():
     # golden: deterministic LCG noise regenerated on the device (bird_golden_fill in
     # bird_pdm.c; a stored 5 s window would overflow the 256 KB rodata region). The
     # reference probs are the host int8 TFLite on that window (--golden-probs).
-    ref = np.load(args.golden_probs).astype(np.float32)
-    assert len(ref) == len(codes), (len(ref), len(codes))
+    ref = np.load(golden).astype(np.float32)
+    if ref.shape != (len(codes),):
+        ap.error(f"{golden}: expected {len(codes)} probabilities, found shape {ref.shape}")
 
     OUT.mkdir(parents=True, exist_ok=True)
     h = [

@@ -48,9 +48,11 @@ Optional columns:
 
 Spaces before and after a name are ignored. A species listed twice is kept once.
 
-**Names must match.** Kinglet looks up each scientific name in the Perch 2.0 vocabulary.
-A name that differs, for example an older or newer name of the same species, is not found.
-Kinglet then warns:
+The Python package on PyPI (0.5.0) looks for the scientific name in the Perch 2.0 vocabulary.
+The [regional board build](board-region.md) also checks a table of 78 reviewed name changes.
+For example, *Schoeniclus schoeniclus* matches the model class *Emberiza schoeniclus*.
+The kit keeps the original name and ID in `species.csv` and lists the model name in `class_name`.
+Check species splits separately. On a computer, a missing class produces a warning.
 
 ```text
 WARNING: 1 species are not in the model's vocabulary and are never detected: macbus1
@@ -71,8 +73,6 @@ kinglet analyze recordings/ --species ebird:US-CA --ebird-key YOUR_KEY
 You can also set the key once, in the environment variable `EBIRD_API_KEY`.
 Kinglet saves the list it received next to the output, as `kinglet_detections.species.csv`.
 Edit it and use it again with `--species`.
-eBird names are newer than the Perch 2.0 vocabulary, so some species may not be found.
-Kinglet lists them.
 
 ## Common names
 
@@ -141,6 +141,6 @@ A **pack** is a file that tells Kinglet how to score your species list.
 Use `--compact` to make a smaller pack for a microcontroller. You can also use packs made with Kinglet v0.4.
 On a computer, pass your list with `--species`.
 
-The [board kit](microcontroller.md) has its species list built in, so changing the list means rebuilding the firmware.
+For the board, [choose a ready-made kit for your region](board-kit.md#region-kits). If your region has no kit or you want to edit the list, [build the firmware and model for your list](board-region.md).
 
 **Next:** [Checking detections and thresholds](checking-detections.md)

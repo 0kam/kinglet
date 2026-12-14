@@ -19,6 +19,7 @@ nav:
   - マイコンボードで使う:
       - マイコンボードで使う Kinglet: microcontroller.md
       - ボードキットを組み立てて試す: board-kit.md
+      - ボードで別の地域の種リストを使う: board-region.md
       - ボードのカードを読む: board-log.md
   - 埋め込み:
       - 埋め込みで探す: embeddings.md

@@ -20,6 +20,7 @@ Both use the same family of models. The board runs the smallest one, Kinglet XS.
 - [Find sounds like an example](embeddings.md)
 - [Search and label recordings with Kinglet in Perch-Hoplite](perch-hoplite.md)
 - [Try Kinglet on a small board](microcontroller.md)
+- [Choose a board kit for Japan or 38 other regions](board-kit.md#region-kits)
 - [Read what the board wrote](board-log.md)
 - [Use Kinglet from Python](python-api.md)
 
