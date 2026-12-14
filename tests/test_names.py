@@ -48,12 +48,14 @@ class BoardNames(unittest.TestCase):
             directory = Path(tmp)
             (directory / "out").mkdir()
             names_file(directory / "out/kinglet-names-v1.csv.gz")
+            japanese = directory / "japan.csv"
+            japanese.write_text("ebird_species_code,japanese_name\ngoldcr1,キクイタダキ\n", encoding="utf-8")
             region = directory / "sample.csv"
             region.write_text("ebird_code,scientific_name\n"
                               "k2b3eb209b1,Erithacus rubecula\n"
                               "k0000000000,Unlisted bird\n", encoding="utf-8")
-            command = [sys.executable, "paper/mcu/app/make_names.py", "kinglet/species-jp.csv",
-                       "kinglet/names_en.csv.gz", "paper/data_prep/species/species_list.csv",
+            command = [sys.executable, "-X", "utf8", "paper/mcu/app/make_names.py",
+                       "kinglet/species-jp.csv", "kinglet/names_en.csv.gz", str(japanese),
                        str(region), "--gbif", "--names-dir", tmp]
             names = json.loads(subprocess.check_output(command, cwd=repo))
             self.assertEqual(names["k2b3eb209b1"], {"en": "European Robin", "ja": "ヨーロッパコマドリ",

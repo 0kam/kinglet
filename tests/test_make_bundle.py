@@ -49,7 +49,7 @@ class MakeBundleTest(unittest.TestCase):
                 if len(models) == 1:
                     self.assertEqual(result.exception.code, 0)
                     self.assertIn(f"--model={models[0]} 0xB7B000 0x00000", send.call_args.args[0])
-                    self.assertEqual(send.call_args.kwargs["cwd"], self.root)
+                    self.assertTrue(send.call_args.kwargs["cwd"].samefile(self.root))
                 else:
                     self.assertIn(f"found {len(models)}", str(result.exception))
                     send.assert_not_called()
@@ -168,7 +168,7 @@ class MakeBundleTest(unittest.TestCase):
                                        "underlying model", "no commercial rights over eBird data or derived products",
                                        "Cornell Lab of Ornithology for prior written permission"):
                             self.assertIn(phrase, " ".join(notice.split()))
-                    self.assertIn("\npython flash_board.py\n", readme)
+                    self.assertIn("python flash_board.py", readme.splitlines())
                     if model == JAPAN_MODEL:
                         self.assertIn("The model knows 317 bird species of Japan.", readme)
                     else:

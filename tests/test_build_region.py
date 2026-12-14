@@ -84,6 +84,6 @@ class RegionBuildTest(unittest.TestCase):
                 (args.inputs / "parity.npz").touch()
                 build_region.build(args)
                 self.assertIn(args.inputs / "parity.npz", calls["prep"])
-                self.assertIn(out / "parity.npz", calls["convert"])
+                self.assertIn(out.resolve() / "parity.npz", calls["convert"])
                 report = json.loads((out / "report.json").read_text())
                 self.assertEqual(report["parity"]["n_parity_windows"], 2048)

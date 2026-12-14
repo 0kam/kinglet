@@ -224,10 +224,33 @@ See the repository's `NOTICE` for data credits.
 
 To package a sample, add `--region NAME --species-csv OUT/species.csv --list-source gbif`
 to the command in `kit/make_bundle.py`. This selects the notice for the December 2026 GBIF
-snapshot and copies just that region's display names from `app/names.json`. To regenerate the
-shared table, pass the regional CSVs and `--gbif` to `app/make_names.py` as described in its
-docstring. Place the [names-v1](https://github.com/0kam/kinglet/releases/tag/names-v1) file in
-`out/` under the directory given by `--names-dir`.
+snapshot and copies just that region's display names from `app/names.json`.
+
+The shared display table ships in the repository. To rebuild it from public files, unpack all
+38 regional ZIPs in `kits/` and put the [names-v1](https://github.com/0kam/kinglet/releases/tag/names-v1)
+file at `names-data/out/kinglet-names-v1.csv.gz`. Run the following from the repository root.
+It preserves the Japanese names from the checked-in table and writes the result to a separate file.
+The original `paper/data_prep/species/species_list.csv` is a local build input.
+
+```bash
+python -X utf8 - <<'PYTHON'
+import csv
+import json
+from pathlib import Path
+
+names = json.loads(Path("paper/mcu/app/names.json").read_text(encoding="utf-8"))
+with open("kinglet/species-jp.csv", encoding="utf-8-sig", newline="") as src, \
+        open("names-data/japan.csv", "w", encoding="utf-8", newline="") as dst:
+    writer = csv.writer(dst)
+    writer.writerow(["ebird_species_code", "japanese_name"])
+    for row in csv.DictReader(src):
+        code = row["ebird_code"]
+        writer.writerow([code, names[code]["ja"]])
+PYTHON
+python -X utf8 paper/mcu/app/make_names.py kinglet/species-jp.csv kinglet/names_en.csv.gz \
+    names-data/japan.csv kits/kinglet-board-kit-*/species.csv --gbif --names-dir names-data \
+    > names-data/rebuilt.json
+```
 
 For your own lists from the eBird API, including edited ones, use `--list-source ebird`.
 Use `--list-source custom` for other sources. The ZIP includes the CSV and the Grove image
